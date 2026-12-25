@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: Phases 0 to 5 are complete. Phase 6 is prepared, and there is no public release yet. Date: 2026-12-26.
+Status: All phases are complete. Version 0.4.0 is public. Date: 2026-12-26.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -155,10 +155,12 @@ The plugin follows the rules in section 5. The tests cause each failure on purpo
 ### Phase 5: Menu and dashboard (complete)
 The star button opens the menu of section 7, in the style of the Jellyfin menus. If a plain HTTP address blocks WebGPU, the menu explains the browser setting. The dashboard page sets the values for users who made no selection. The WebGPU file contains only the necessary shaders: 804 KB with all six presets, not 3.3 MB.
 
-### Phase 6: Release (prepared)
+### Phase 6: Release (complete)
 The package, the license texts, the install guide and the automatic build are ready. A test installs the package from a repository address on a clean Jellyfin server.
 
-**Still necessary:** make the repository public, push the first version tag, and test the installation from the real address. Firefox, Safari, a TV remote control and a slow GPU are also not tested.
+The installation from the public address is tested on a clean server and as an update of a manual installation.
+
+**Not tested:** Firefox, Safari, a TV remote control and a slow GPU.
 
 ## 9. Test table
 
@@ -192,7 +194,7 @@ The package, the license texts, the install guide and the automatic build are re
 
 ## 12. Decisions
 
-1. **Project:** our own plugin, in a private repository until it is ready.
+1. **Project:** our own plugin, in a public repository.
 2. **Server version:** 12.x only. The project server uses 12.4.0.
 3. **Injection method:** our own middleware, so that the user installs one plugin.
 4. **Renderer:** always try WebGPU first.
