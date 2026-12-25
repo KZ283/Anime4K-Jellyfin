@@ -16,7 +16,7 @@ function start(): void {
     onAttached: (player) => {
       session = new PlayerSession(player);
     },
-    onVideoReady: () => session?.videoReady(),
+    onVideoReady: () => session?.update(),
     onRemoved: () => {
       session?.close();
       session = undefined;

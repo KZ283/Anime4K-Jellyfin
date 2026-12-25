@@ -1,22 +1,33 @@
+import { onAbort, withTimeLimit } from './abort.ts';
 import { startFrameLoop } from './frame-loop.ts';
 import type { Player } from './jellyfin/player-monitor.ts';
 import { log } from './log.ts';
 import { outputSize, screenSize } from './output-size.ts';
+import { PerformanceMonitor } from './performance-monitor.ts';
 import type { CreateRenderer } from './renderers/renderer.ts';
+import { isKnownAsSlow, rememberAsSlow } from './slow-renderers.ts';
+import { reasonForNormalVideo, waitForFrame } from './video-conditions.ts';
+
+interface Candidate {
+  readonly name: string;
+  readonly load: () => Promise<{ createRenderer: CreateRenderer }>;
+}
 
 /** The renderers in the order of preference. The browser downloads a renderer only when it is necessary. */
-const RENDERERS: readonly { name: string; load: () => Promise<{ createRenderer: CreateRenderer }> }[] = [
+const CANDIDATES: readonly Candidate[] = [
   { name: 'WebGPU', load: () => import('./renderers/webgpu.ts') },
   { name: 'WebGL', load: () => import('./renderers/webgl.ts') },
 ];
 
-/** Larger videos need too much GPU time, and Anime4K gives them almost no advantage. */
-const MAX_VIDEO_HEIGHT = 1440;
+/** The first frame also needs this time, because the GPU driver compiles the shaders. */
+const START_LIMIT_MS = 20_000;
+const FRAME_LIMIT_MS = 5_000;
 
 export type UpscalerState =
   | { readonly status: 'stopped' }
   | { readonly status: 'starting' }
-  | { readonly status: 'active'; readonly renderer: string }
+  /** `problem` tells why a better renderer is not active. */
+  | { readonly status: 'active'; readonly renderer: string; readonly problem: string | undefined }
   | { readonly status: 'unavailable'; readonly reason: string };
 
 /**
@@ -26,72 +37,89 @@ export type UpscalerState =
 export class Upscaler {
   readonly #player: Player;
   readonly #onStateChange: (state: UpscalerState) => void;
-  #run: AbortController | undefined;
+  #run = new AbortController();
 
   constructor(player: Player, onStateChange: (state: UpscalerState) => void) {
     this.#player = player;
     this.#onStateChange = onStateChange;
   }
 
-  /** Starts the upscale of the current source. Call it again when the source or the video size changes. */
-  start(): void {
-    this.#run?.abort();
-    if (this.#player.video.videoHeight > MAX_VIDEO_HEIGHT) {
-      this.#onStateChange({ status: 'unavailable', reason: 'The video already has a high resolution' });
-      return;
-    }
+  /** Starts the upscale of the current source. Call it again when the source, the size or the conditions change. */
+  async start(): Promise<void> {
+    const { video } = this.#player;
+    const signal = this.#beginRun();
     this.#onStateChange({ status: 'starting' });
-    void this.#startRenderer(0);
+
+    await waitForFrame(video, signal);
+    if (signal.aborted) return;
+    const reason = reasonForNormalVideo(video);
+    if (reason) this.#onStateChange({ status: 'unavailable', reason });
+    else await this.#startRenderer(CANDIDATES);
   }
 
   stop(): void {
-    this.#run?.abort();
+    this.#run.abort();
     this.#onStateChange({ status: 'stopped' });
   }
 
-  async #startRenderer(index: number): Promise<void> {
-    const candidate = RENDERERS[index];
+  /** Stops the previous run and releases its resources. */
+  #beginRun(): AbortSignal {
+    this.#run.abort();
+    this.#run = new AbortController();
+    const { signal } = this.#run;
+    // The old picture must not stay visible while the next source loads.
+    this.#player.video.addEventListener('emptied', () => this.stop(), { signal });
+    return signal;
+  }
+
+  async #startRenderer([candidate, ...others]: readonly Candidate[], problem?: string): Promise<void> {
+    const signal = this.#beginRun();
     if (!candidate) {
-      this.#onStateChange({ status: 'unavailable', reason: 'The browser cannot use the GPU for this video' });
+      this.#onStateChange({ status: 'unavailable', reason: problem ?? 'No renderer is available' });
       return;
     }
 
+    const { name, load } = candidate;
     const { video } = this.#player;
-    const run = new AbortController();
-    const { signal } = run;
-    this.#run = run;
+    const videoSize = { width: video.videoWidth, height: video.videoHeight };
+    const output = outputSize(videoSize, screenSize());
 
     const useNextRenderer = (error: unknown): void => {
       if (signal.aborted) return;
-      log(`${candidate.name} failed`, error);
-      run.abort();
-      void this.#startRenderer(index + 1);
+      log(`${name} stopped`, error);
+      void this.#startRenderer(others, error instanceof Error ? error.message : String(error));
     };
-
-    // A canvas accepts only one type of renderer, so each attempt needs a new canvas.
-    const canvas = this.#addCanvas();
-    signal.addEventListener('abort', () => canvas.remove());
-    // The old picture must not stay visible while the next source loads.
-    video.addEventListener('emptied', () => this.stop(), { signal });
+    const tooSlow = new Error(`${name} is too slow on this GPU`);
+    if (isKnownAsSlow(name, videoSize, output)) {
+      useNextRenderer(tooSlow);
+      return;
+    }
 
     try {
-      const { createRenderer } = await candidate.load();
+      const canvas = this.#addCanvas(signal);
+      const creation = load().then(({ createRenderer }) => createRenderer({ video, canvas, output, onLost: useNextRenderer }));
+      // This also releases a renderer that is ready only after the time limit.
+      creation.then((renderer) => onAbort(signal, () => renderer.destroy()), () => undefined);
+      const renderer = await withTimeLimit(creation, START_LIMIT_MS, `${name} did not start in time`);
       if (signal.aborted) return;
-      const output = outputSize({ width: video.videoWidth, height: video.videoHeight }, screenSize());
-      const renderer = await createRenderer({ video, canvas, output, onLost: useNextRenderer });
-      if (signal.aborted) {
-        renderer.destroy();
-        return;
-      }
-      signal.addEventListener('abort', () => renderer.destroy());
+
+      const monitor = new PerformanceMonitor(video, () => {
+        rememberAsSlow(name, videoSize, output);
+        useNextRenderer(tooSlow);
+      }, signal);
 
       startFrameLoop({
         video,
         signal,
-        render: () => renderer.render(),
-        onFirstFrame: () => {
+        render: async () => {
+          const limit = canvas.hidden ? START_LIMIT_MS : FRAME_LIMIT_MS;
+          await withTimeLimit(Promise.resolve(renderer.render()), limit, `${name} did not respond`);
+        },
+        onRendered: () => {
+          monitor.frameRendered();
+          if (!canvas.hidden) return;
           canvas.hidden = false;
-          this.#onStateChange({ status: 'active', renderer: candidate.name });
+          this.#onStateChange({ status: 'active', renderer: name, problem });
         },
         onError: useNextRenderer,
       });
@@ -100,13 +128,15 @@ export class Upscaler {
     }
   }
 
-  #addCanvas(): HTMLCanvasElement {
+  /** Adds a hidden canvas. Each attempt needs a new one, because a canvas accepts only one type of renderer. */
+  #addCanvas(signal: AbortSignal): HTMLCanvasElement {
     const { video } = this.#player;
     const canvas = document.createElement('canvas');
     canvas.className = 'anime4kCanvas';
     canvas.hidden = true;
     canvas.style.objectFit = getComputedStyle(video).objectFit;
     video.after(canvas);
+    onAbort(signal, () => canvas.remove());
     return canvas;
   }
 }

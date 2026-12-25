@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: Phases 0 to 3 are complete. Next: Phase 4. Date: 2026-12-26.
+Status: Phases 0 to 4 are complete. Next: Phase 5. Date: 2026-12-26.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -100,13 +100,13 @@ WebGPU (large networks) → WebGL (small networks) → normal video.
 | WebGPU does not start in 20 seconds | Change to WebGL |
 | The GPU connection is lost, or a render gives an error | Change to WebGL |
 | One render takes more than 5 seconds | Change to WebGL |
-| Performance is low for three measurements in sequence, 1 second each | Change to WebGL |
+| Fewer than 75% of the frames are rendered in three measurements in sequence, 1 second each | Change to WebGL |
 | WebGL has one of these problems | Change to normal video and show the reason |
 
 ### Rules
 - **Manual selection:** if the user selects WebGPU or WebGL, do not change the renderer. Show normal video and the reason.
 - **No loops:** in one video, the plugin only moves down the order. It does not try a failed renderer again until the user restarts it.
-- **Memory:** save the renderer that worked for this resolution and preset. Use it first the next time.
+- **Memory:** save which renderer was too slow for this video size and output size, and do not use it the next time. A click on the button clears this memory.
 - **Low performance:** ignore the measurements during seek, buffering and pause.
 - **First frame:** keep the canvas hidden until the first frame is ready. The user then sees no black flash.
 
@@ -147,10 +147,10 @@ Both phases are one step, because WebGPU has priority. The plugin has preset A, 
 
 **Moved to later phases:** the change to WebGL because of low performance, the time limits, HDR detection and picture-in-picture (Phase 4). A smaller WebGPU file and more presets (Phase 5).
 
-### Phase 4: Automatic fallback
-Add the performance monitor, the time limits and the pause conditions in section 6.
+### Phase 4: Automatic fallback (complete)
+The plugin follows the rules in section 5. The tests cause each failure on purpose: WebGPU does not start, stops, does not respond or is too slow, and all renderers fail or are too slow. The upscale also stops for HDR video and picture-in-picture.
 
-**Pass:** cause each failure in section 5 on purpose. Playback continues each time, and the menu shows the correct reason.
+**Not tested:** a real slow GPU, and native fullscreen on an iPhone.
 
 ### Phase 5: Menu and dashboard
 Build the menu in section 7 and the settings page.

@@ -1,17 +1,18 @@
+import { onAbort } from './abort.ts';
+
 export interface FrameLoopOptions {
   readonly video: HTMLVideoElement;
   readonly render: () => Promise<void> | void;
-  readonly onFirstFrame: () => void;
+  readonly onRendered: () => void;
   readonly onError: (error: unknown) => void;
   /** Stops the loop. */
   readonly signal: AbortSignal;
 }
 
 /** Renders each new video frame. It skips frames if the GPU is too slow, but it always renders the newest one. */
-export function startFrameLoop({ video, render, onFirstFrame, onError, signal }: FrameLoopOptions): void {
+export function startFrameLoop({ video, render, onRendered, onError, signal }: FrameLoopOptions): void {
   let rendering = false;
   let hasNewFrame = false;
-  let isFirstFrame = true;
 
   const renderNewestFrame = async (): Promise<void> => {
     hasNewFrame = true;
@@ -21,10 +22,7 @@ export function startFrameLoop({ video, render, onFirstFrame, onError, signal }:
       while (hasNewFrame && !signal.aborted) {
         hasNewFrame = false;
         await render();
-      }
-      if (isFirstFrame && !signal.aborted) {
-        isFirstFrame = false;
-        onFirstFrame();
+        if (!signal.aborted) onRendered();
       }
     } catch (error) {
       if (!signal.aborted) onError(error);
@@ -40,9 +38,9 @@ export function startFrameLoop({ video, render, onFirstFrame, onError, signal }:
       void renderNewestFrame();
     });
   };
-  signal.addEventListener('abort', () => video.cancelVideoFrameCallback(request));
+  onAbort(signal, () => video.cancelVideoFrameCallback(request));
 
   waitForFrame();
   // A paused video sends no new frame, so render the frame that is already visible.
-  if (video.readyState >= video.HAVE_CURRENT_DATA) void renderNewestFrame();
+  void renderNewestFrame();
 }
