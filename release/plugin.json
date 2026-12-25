@@ -1,0 +1,8 @@
+{
+  "guid": "e1d6143e-b2e8-4ffc-a277-4b17ab1d1b4c",
+  "name": "Anime4K",
+  "overview": "Upscales anime in real time in the web player",
+  "description": "Upscales anime in real time in the Jellyfin web player, on the GPU of the viewer. It uses WebGPU or WebGL and changes to the best renderer automatically. It works in browsers, not in native TV and mobile apps.",
+  "owner": "KZ283",
+  "category": "General"
+}

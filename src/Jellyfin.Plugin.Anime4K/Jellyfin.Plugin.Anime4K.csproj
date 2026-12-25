@@ -2,18 +2,22 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
+    <JellyfinVersion>12.4.0</JellyfinVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AnalysisMode>Recommended</AnalysisMode>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Shows line numbers in the server log, without the folder names of the build computer. -->
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
   </PropertyGroup>
 
   <!-- The server already contains these assemblies, so the plugin must not include them. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +28,17 @@
 
   <Target Name="CheckClientFiles" BeforeTargets="BeforeBuild">
     <Error Condition="'@(ClientFile)' == ''" Text="The browser files are missing. Run 'npm run build' first." />
+  </Target>
+
+  <Target Name="CreatePackage" DependsOnTargets="Build">
+    <PropertyGroup>
+      <Root>$(MSBuildThisFileDirectory)../../</Root>
+      <PackageFolder>$(IntermediateOutputPath)package/</PackageFolder>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PackageFolder)" />
+    <Copy SourceFiles="$(TargetPath);$(Root)LICENSE;$(Root)THIRD-PARTY-NOTICES.md" DestinationFolder="$(PackageFolder)" />
+    <MakeDir Directories="$(Root)artifacts" />
+    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(Root)artifacts/anime4k-jellyfin_$(Version).zip" Overwrite="true" />
   </Target>
 
 </Project>

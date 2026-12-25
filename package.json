@@ -6,7 +6,7 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=24.2"
   },
   "dependencies": {
     "anime4k-webgpu": "^1.0.0",
@@ -24,6 +24,7 @@
     "typecheck": "tsc",
     "build": "node web/build.mjs",
     "test": "node --test \"web/test/*.test.ts\"",
-    "test:e2e": "node --test tests/e2e/plugin.test.ts tests/e2e/fallback.test.ts && node --test tests/e2e/menu.test.ts"
+    "test:e2e": "node --test tests/e2e/plugin.test.ts tests/e2e/fallback.test.ts && node --test tests/e2e/menu.test.ts tests/e2e/install.test.ts",
+    "package": "npm run build && dotnet build src/Jellyfin.Plugin.Anime4K -c Release -t:CreatePackage"
   }
 }

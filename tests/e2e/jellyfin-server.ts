@@ -92,7 +92,8 @@ export class JellyfinServer {
   }
 
   async stop(): Promise<void> {
-    if (this.#process.exitCode !== null) return;
+    const hasExited = this.#process.exitCode !== null || this.#process.signalCode !== null;
+    if (hasExited) return;
     const exited = once(this.#process, 'exit');
     this.#process.kill();
     await exited;
@@ -115,6 +116,16 @@ export class JellyfinServer {
 
   async plugins(): Promise<Plugin[]> {
     return this.#api('GET', '/Plugins');
+  }
+
+  /** Installs the plugin from a repository, as an administrator does in the dashboard. A restart is necessary after it. */
+  async installFromRepository(url: string): Promise<void> {
+    await this.#api('POST', '/Repositories', [{ Name: 'Test', Url: url, Enabled: true }]);
+    await this.#api('POST', '/Packages/Installed/Anime4K');
+    await waitFor('the installation', 20_000, async () => {
+      const plugins = await this.plugins();
+      return plugins.some(({ Name, Status }) => Name === 'Anime4K' && Status === 'Restart') ? true : undefined;
+    });
   }
 
   /** Completes the setup and adds the test episodes. */
