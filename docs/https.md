@@ -2,6 +2,8 @@
 
 Browsers permit WebGPU only on HTTPS or `localhost`. On a plain HTTP address, the plugin uses WebGL, so HTTPS is optional.
 
+A plugin cannot change this rule, because the browser removes WebGPU before the page starts.
+
 | Method | Exposure to the internet | Notes |
 |---|---|---|
 | **Tailscale Serve** | None, only your Tailscale network | Recommended if you already use Tailscale. Certificates renew automatically |
@@ -9,6 +11,18 @@ Browsers permit WebGPU only on HTTPS or `localhost`. On a plain HTTP address, th
 | Built-in HTTPS of Jellyfin | Your decision | You must renew the certificate yourself. The Jellyfin project plans to remove this function |
 | Local certificate authority (mkcert) | None | You must install the certificate on each device |
 | Cloudflare Tunnel | Public | The terms of the usual plans restrict video |
+
+## WebGPU without HTTPS
+
+Chromium browsers have a setting that treats one HTTP address as secure. Tested with Brave.
+
+> **Caution:** This setting gives the address the same rights as an HTTPS address, but without encryption. Use it only for your own server in a network that you trust.
+
+1. Open `brave://flags/#unsafely-treat-insecure-origin-as-secure`. In Chrome, use `chrome://` in place of `brave://`.
+2. Enter the address of Jellyfin, for example `http://192.168.1.10:8096`.
+3. Select **Enabled** and restart the browser.
+
+Each browser needs its own setting.
 
 ## Tailscale Serve
 

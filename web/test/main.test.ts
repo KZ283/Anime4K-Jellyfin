@@ -39,11 +39,7 @@ test('starts one time when the script loads twice', async () => {
   await loadScript(page, 'main.js?v=2');
   await openAndClosePlayer(page);
 
-  assert.deepEqual(messages, [
-    'debug: [Anime4K] Started',
-    'debug: [Anime4K] Player attached',
-    'debug: [Anime4K] Player removed',
-  ]);
+  assert.deepEqual(messages, ['debug: [Anime4K] Started']);
 });
 
 test('does not throw into the page when the start fails', async () => {

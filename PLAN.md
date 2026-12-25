@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: Phases 0 and 1 are complete. Next: Phase 2. Date: 2026-12-26.
+Status: Phases 0 to 3 are complete. Next: Phase 4. Date: 2026-12-26.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -115,7 +115,8 @@ WebGPU (large networks) → WebGL (small networks) → normal video.
 | Condition | Action |
 |---|---|
 | Hidden tab, picture-in-picture or native fullscreen | Pause, and show normal video |
-| Source height is equal to or more than the output height | Stay off, because there is nothing to upscale |
+| Source height is more than 1440 | Stay off, because Anime4K gives almost no advantage |
+| Source is equal to or larger than the screen | Improve the lines, but do not enlarge the picture |
 | HDR or Dolby Vision | Stay off |
 | Not sufficient GPU memory for the preset | Tell the user to select preset C |
 
@@ -141,18 +142,13 @@ Create the server part, the script injection and the player monitor.
 
 **Pass:** the script loads on Jellyfin 12.4. It finds the video again after "next episode". Removal of the plugin leaves no changes.
 
-### Phase 2: WebGL renderer
-Build WebGL first, because it operates on HTTP and on more devices. Add the controller, the canvas, the subtitle copy and a simple switch.
+### Phases 2 and 3: WebGPU and WebGL renderers (complete)
+Both phases are one step, because WebGPU has priority. The plugin has preset A, an on/off button and the subtitle copy. It tries WebGPU first, and changes to WebGL when WebGPU does not exist, does not start or stops.
 
-**Pass:** 1080p video plays for one full episode with correct seek, pause and subtitles.
-
-### Phase 3: WebGPU renderer
-Add the second renderer behind the same interface.
-
-**Pass:** the same tests as Phase 2, plus a quality comparison on the same frames.
+**Moved to later phases:** the change to WebGL because of low performance, the time limits, HDR detection and picture-in-picture (Phase 4). A smaller WebGPU file and more presets (Phase 5).
 
 ### Phase 4: Automatic fallback
-Add the capability check, the performance monitor and the rules in section 5.
+Add the performance monitor, the time limits and the pause conditions in section 6.
 
 **Pass:** cause each failure in section 5 on purpose. Playback continues each time, and the menu shows the correct reason.
 
@@ -201,4 +197,5 @@ Run the full test table, write the install guide, and create the plugin reposito
 1. **Project:** our own plugin, in a private repository until it is ready.
 2. **Server version:** 12.x only. The project server uses 12.4.0.
 3. **Injection method:** our own middleware, so that the user installs one plugin.
-4. **HTTPS:** not necessary. Without HTTPS, the plugin uses WebGL. The project server uses plain HTTP, so WebGL is the most important renderer.
+4. **Renderer:** always try WebGPU first.
+5. **HTTPS:** not necessary. Without HTTPS, browsers do not permit WebGPU, so the plugin uses WebGL. [docs/https.md](docs/https.md) describes a browser setting for one address.

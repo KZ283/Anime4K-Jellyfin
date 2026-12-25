@@ -19,6 +19,8 @@ export interface ServerOptions {
 
 export interface Item {
   readonly Id: string;
+  /** The episode number. Jellyfin adds it some time after the item. */
+  readonly IndexNumber?: number;
 }
 
 interface User {
@@ -89,27 +91,36 @@ export class JellyfinServer {
     );
     this.#token = AccessToken;
     this.#userId = User.Id;
+    await this.#api('POST', `/Users/Configuration?userId=${User.Id}`, { ...User.Configuration, SubtitleMode: 'Always' });
 
-    await this.#api('POST', '/Library/VirtualFolders?name=Shows&collectionType=tvshows&refreshLibrary=true', {
+    await this.#api('POST', '/Library/VirtualFolders?name=Shows&collectionType=tvshows&refreshLibrary=false', {
       LibraryOptions: { PathInfos: [{ Path: path.join(local, 'media/Shows') }] },
     });
-    return waitFor('the test episodes', async () => {
-      const { Items } = await this.#api<{ Items: Item[] }>(
-        'GET', `/Items?userId=${User.Id}&recursive=true&includeItemTypes=Episode&sortBy=IndexNumber`,
-      );
-      return Items.length === 3 ? Items : undefined;
-    });
+    return this.#scanTestEpisodes();
   }
 
-  /** Returns the localStorage values of a browser that is signed in. */
-  async signedInStorage(): Promise<Record<string, string>> {
+  /** A scan sometimes starts before Jellyfin has saved the new folder and finds nothing, so repeat it. */
+  async #scanTestEpisodes(attempts = 3): Promise<Item[]> {
+    await this.#api('POST', '/Library/Refresh');
+    const episodes = waitFor('the test episodes', 12_000, async () => {
+      const { Items } = await this.#api<{ Items: Item[] }>(
+        'GET', `/Items?userId=${this.#userId}&recursive=true&includeItemTypes=Episode&sortBy=IndexNumber`,
+      );
+      const isComplete = Items.length === 3 && Items.every(({ IndexNumber }, index) => IndexNumber === index + 1);
+      return isComplete ? Items : undefined;
+    });
+    return attempts > 1 ? episodes.catch(() => this.#scanTestEpisodes(attempts - 1)) : episodes;
+  }
+
+  /** Returns the localStorage values of a browser that is signed in at `address`. */
+  async signedInStorage(address: string): Promise<Record<string, string>> {
     const { Id } = await this.#api<{ Id: string }>('GET', '/System/Info/Public');
-    const server = { Id, ManualAddress: this.url, LastConnectionMode: 2, AccessToken: this.#token, UserId: this.#userId };
+    const server = { Id, ManualAddress: address, LastConnectionMode: 2, AccessToken: this.#token, UserId: this.#userId };
     return { enableAutoLogin: 'true', jellyfin_credentials: JSON.stringify({ Servers: [server] }) };
   }
 
   async #waitUntilReady(): Promise<void> {
-    await waitFor('the server', async () => {
+    await waitFor('the server', 40_000, async () => {
       if (this.#process.exitCode !== null) throw new Error(`Jellyfin stopped with code ${this.#process.exitCode}`);
       // During startup, a temporary server already answers other addresses, such as /System/Info/Public.
       const response = await fetch(`${this.url}/Startup/Configuration`).catch(() => undefined);
@@ -133,8 +144,8 @@ export class JellyfinServer {
   }
 }
 
-async function waitFor<T>(name: string, read: () => Promise<T | undefined>): Promise<T> {
-  const end = Date.now() + 40_000;
+async function waitFor<T>(name: string, timeoutMs: number, read: () => Promise<T | undefined>): Promise<T> {
+  const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     const value = await read();
     if (value !== undefined) return value;

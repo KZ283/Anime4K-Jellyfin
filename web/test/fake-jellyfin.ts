@@ -1,5 +1,5 @@
 // Runs in the test page. Imitates how Jellyfin 12.4 opens and closes its video player.
-import { PlayerMonitor, type Player } from '../src/player-monitor.ts';
+import { PlayerMonitor, type Player } from '../src/jellyfin/player-monitor.ts';
 
 const reports: string[] = [];
 const canvas = document.createElement('canvas');

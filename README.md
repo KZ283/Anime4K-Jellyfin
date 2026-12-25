@@ -3,7 +3,7 @@
 A Jellyfin plugin that upscales anime in real time in the web player, on the GPU of the viewer.
 It uses [Anime4K](https://github.com/bloc97/Anime4K) with two renderers, WebGPU and WebGL, and selects the best one automatically. If a renderer fails, normal video continues.
 
-> **Status:** in development. There is no plugin to install yet.
+> **Status:** in development. The upscale works, but there is no release yet.
 
 ## Documents
 
