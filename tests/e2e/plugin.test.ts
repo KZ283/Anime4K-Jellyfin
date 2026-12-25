@@ -141,6 +141,19 @@ describe('Jellyfin with the plugin', { concurrency: true, timeout: 90_000 }, () 
     }
   });
 
+  test('stays active after a restart of the server', async () => {
+    const server = await JellyfinServer.start({ port: 8205, withPlugin: true });
+    try {
+      await server.setUp();
+      await server.restart();
+      const plugin = (await server.plugins()).find(({ Name }) => Name === 'Anime4K');
+      assert.equal(plugin?.Status, 'Active');
+      assert.match(await (await fetch(`${server.url}/web/`)).text(), SCRIPT_TAG);
+    } finally {
+      await server.stop();
+    }
+  });
+
   test('leaves no change after the plugin is removed', async () => {
     const server = await JellyfinServer.start({ port: 8203, withPlugin: false });
     try {

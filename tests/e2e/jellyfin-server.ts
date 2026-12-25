@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -23,6 +23,12 @@ export interface Item {
   readonly IndexNumber?: number;
 }
 
+interface Plugin {
+  readonly Name: string;
+  readonly Status: string;
+  readonly Version: string;
+}
+
 interface User {
   readonly Id: string;
   readonly Configuration: object;
@@ -31,12 +37,18 @@ interface User {
 /** A disposable Jellyfin server. It accepts connections only from this computer and starts with empty data. */
 export class JellyfinServer {
   readonly url: string;
-  readonly #process;
+  readonly #dataDir: string;
+  #process!: ChildProcess;
   #token = '';
   #userId = '';
 
   private constructor(url: string, dataDir: string) {
     this.url = url;
+    this.#dataDir = dataDir;
+  }
+
+  async #launch(): Promise<void> {
+    const dataDir = this.#dataDir;
     this.#process = spawn(path.join(jellyfinDir, 'jellyfin'), [
       '--datadir', path.join(dataDir, 'data'),
       '--configdir', path.join(dataDir, 'config'),
@@ -45,6 +57,12 @@ export class JellyfinServer {
       '--webdir', path.join(jellyfinDir, 'jellyfin-web'),
       '--ffmpeg', path.join(jellyfinDir, 'ffmpeg'),
     ], { stdio: 'ignore' });
+    try {
+      await this.#waitUntilReady();
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
   }
 
   static async start({ port, withPlugin, baseUrl = '' }: ServerOptions): Promise<JellyfinServer> {
@@ -63,13 +81,14 @@ export class JellyfinServer {
     if (withPlugin) await cp(pluginBuild, path.join(dataDir, 'data/plugins/Anime4K'), { recursive: true });
 
     const server = new JellyfinServer(`http://127.0.0.1:${port}${baseUrl}`, dataDir);
-    try {
-      await server.#waitUntilReady();
-      return server;
-    } catch (error) {
-      await server.stop();
-      throw error;
-    }
+    await server.#launch();
+    return server;
+  }
+
+  /** Starts the server again with the same data. */
+  async restart(): Promise<void> {
+    await this.stop();
+    await this.#launch();
   }
 
   async stop(): Promise<void> {
@@ -79,8 +98,8 @@ export class JellyfinServer {
     await exited;
   }
 
-  /** Completes the setup wizard, signs in and adds the test episodes. */
-  async addTestLibrary(): Promise<Item[]> {
+  /** Completes the setup wizard and signs in. */
+  async setUp(): Promise<void> {
     await this.#api('POST', '/Startup/Configuration', { UICulture: 'en-US', MetadataCountryCode: 'US', PreferredMetadataLanguage: 'en' });
     await this.#api('GET', '/Startup/User');
     await this.#api('POST', '/Startup/User', { Name: testUser.name, Password: testUser.password });
@@ -92,6 +111,15 @@ export class JellyfinServer {
     this.#token = AccessToken;
     this.#userId = User.Id;
     await this.#api('POST', `/Users/Configuration?userId=${User.Id}`, { ...User.Configuration, SubtitleMode: 'Always' });
+  }
+
+  async plugins(): Promise<Plugin[]> {
+    return this.#api('GET', '/Plugins');
+  }
+
+  /** Completes the setup and adds the test episodes. */
+  async addTestLibrary(): Promise<Item[]> {
+    await this.setUp();
 
     await this.#api('POST', '/Library/VirtualFolders?name=Shows&collectionType=tvshows&refreshLibrary=false', {
       LibraryOptions: { PathInfos: [{ Path: path.join(local, 'media/Shows') }] },
@@ -122,8 +150,8 @@ export class JellyfinServer {
   async #waitUntilReady(): Promise<void> {
     await waitFor('the server', 40_000, async () => {
       if (this.#process.exitCode !== null) throw new Error(`Jellyfin stopped with code ${this.#process.exitCode}`);
-      // During startup, a temporary server already answers other addresses, such as /System/Info/Public.
-      const response = await fetch(`${this.url}/Startup/Configuration`).catch(() => undefined);
+      // During startup, some addresses already answer, such as /System/Info/Public. This one needs the complete server.
+      const response = await fetch(`${this.url}/Branding/Configuration`).catch(() => undefined);
       return response?.ok ? true : undefined;
     });
   }

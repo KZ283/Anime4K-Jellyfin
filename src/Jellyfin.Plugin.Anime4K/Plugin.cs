@@ -1,9 +1,17 @@
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
 
 namespace Jellyfin.Plugin.Anime4K;
 
 /// <summary>Tells Jellyfin the identity of the plugin.</summary>
-public sealed class Plugin : BasePlugin
+/// <remarks>
+/// The generic base class is necessary, although the plugin has no settings. Only this class sets the plugin version,
+/// and Jellyfin disables a plugin without a version at the next start.
+/// </remarks>
+public sealed class Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+    : BasePlugin<BasePluginConfiguration>(applicationPaths, xmlSerializer)
 {
     public override string Name => "Anime4K";
 
