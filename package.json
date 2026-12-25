@@ -6,19 +6,23 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "dependencies": {
     "anime4k-webgpu": "^1.0.0",
     "anime4k.js": "^1.1.10"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@webgpu/types": "^0.1.74",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2"
   },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "build": "node web/build.mjs",
+    "test": "node --test \"web/test/*.test.ts\"",
+    "test:e2e": "node --test \"tests/e2e/*.test.ts\""
   }
 }

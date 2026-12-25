@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: Phase 0 is complete. Next: Phase 1. Date: 2026-12-25.
+Status: Phases 0 and 1 are complete. Next: Phase 2. Date: 2026-12-26.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -136,7 +136,7 @@ Each phase ends with a test. Do not start the next phase before the test passes.
 ### Phase 0: Remove the unknowns (complete)
 See [docs/phase-0.md](docs/phase-0.md) for the results and the open checks.
 
-### Phase 1: Plugin base
+### Phase 1: Plugin base (complete)
 Create the server part, the script injection and the player monitor.
 
 **Pass:** the script loads on Jellyfin 12.4. It finds the video again after "next episode". Removal of the plugin leaves no changes.

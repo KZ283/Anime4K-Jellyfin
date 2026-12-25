@@ -9,14 +9,33 @@ It uses [Anime4K](https://github.com/bloc97/Anime4K) with two renderers, WebGPU 
 
 - [PLAN.md](PLAN.md): the design, the fallback rules and the phases
 - [docs/phase-0.md](docs/phase-0.md): test results that control the design
+- [docs/https.md](docs/https.md): how to give Jellyfin an HTTPS address, which WebGPU needs
 
 ## Development
 
-You need Node.js 22 or later, and ffmpeg for the test videos.
+You need Node.js 22.18 or later, the .NET 10 SDK, and ffmpeg for the test videos.
 
 ```sh
 npm install
+npm run build
+dotnet build src/Jellyfin.Plugin.Anime4K -c Release
+```
+
+| Folder | Content |
+|---|---|
+| `src/Jellyfin.Plugin.Anime4K` | Server part (C#). It adds the script to the start page and serves the browser files |
+| `web` | Browser part (TypeScript) and its tests |
+| `tests/e2e` | Tests of the complete plugin in real Jellyfin servers |
+
+### Tests
+
+Set `BROWSER_PATH` to a Chromium browser. The end-to-end tests also need a Jellyfin 12.4 program folder. Set `JELLYFIN_DIR` if it is not in the default Windows location. The tests start their own servers with empty data, so they do not change an installed server.
+
+```sh
 npm run typecheck
+npm test
+node experiments/phase-0/make-test-media.mjs
+npm run test:e2e
 ```
 
 [experiments/phase-0](experiments/phase-0) contains the tests of Phase 0. The comment at the top of each file tells how to run it. All local test data goes into `.local/`, which Git ignores.

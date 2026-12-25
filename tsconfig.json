@@ -4,11 +4,12 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["@webgpu/types"],
+    "types": ["@webgpu/types", "node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["experiments/**/*.ts"]
+  "include": ["experiments/**/*.ts", "tests/**/*.ts", "web/**/*.ts"]
 }
