@@ -24,13 +24,6 @@ A canvas directly after the `<video>` element covers it. The player controls sta
 | PGS, default | The server burns it into the video | Yes, it is part of the picture |
 | PGS, drawn by the browser (optional setting) | Canvas with `z-index: 10` | Not verified. The generated PGS file was not visible without our canvas either |
 
-### Jellyfin 10.11
-
-These points come from the 10.11.11 source code. A playback test is still necessary.
-
-- SRT and ASS use the same rules as in 12.4, so the same solution applies.
-- PGS uses `libpgs` and not `libbitsub`. It adds its canvas at the end of the container, so it is above our canvas.
-
 The copy must use the subtitle position and style settings of the user. The simple copy in the experiment does not.
 
 ## Memory
@@ -84,6 +77,5 @@ The first frame needs 0.5 to 2.4 seconds, mostly for shader compilation. The can
 
 ## Open checks
 
-- Playback with all subtitle types on Jellyfin 10.11.
 - A real PGS file, drawn by the browser.
 - Firefox, Safari and a slow integrated GPU.

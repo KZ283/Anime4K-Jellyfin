@@ -41,7 +41,7 @@ None of them describes WebGPU and WebGL together with automatic fallback. That i
 | Fact | Result for the design |
 |---|---|
 | WebGPU operates only on HTTPS or `localhost` | On `http://192.168.x.x`, the plugin must use WebGL. The menu must tell the user why |
-| Jellyfin 10.11 uses .NET 9 and 12.x uses .NET 10. The project server uses 10.11.11 | One source, two builds. Test 10.11 first |
+| Jellyfin 12.x uses .NET 10 | One build with .NET 10. Older server versions are not supported |
 | Jellyfin has no official method to add scripts to the web client | The plugin must add its script when the server sends `index.html` |
 | Jellyfin shows subtitles in different ways: a custom element, libass, bitmap renderers or native browser cues | Native cues are the default for SRT. The canvas hides them, so the plugin shows a copy above the canvas |
 | The libraries upscale by 2× in each step | Scale the result to the screen size after that |
@@ -64,7 +64,7 @@ WebGL is faster there because it uses smaller networks. The two renderers do not
 ## 4. Architecture
 
 ### Server part (C#)
-1. **Script injection:** middleware adds one script tag to `index.html`. It does not change files on the disk. `jellyfin4k` uses this method for 12.x and 10.11.
+1. **Script injection:** middleware adds one script tag to `index.html`. It does not change files on the disk. `jellyfin4k` uses this method for 12.x.
 2. **File endpoint:** the plugin serves its own script and shader files. It uses no external CDN, so it also operates without internet.
 3. **Settings:** defaults for on/off, renderer, preset and maximum output height.
 
@@ -139,7 +139,7 @@ See [docs/phase-0.md](docs/phase-0.md) for the results and the open checks.
 ### Phase 1: Plugin base
 Create the server part, the script injection and the player monitor.
 
-**Pass:** the script loads on each supported server version. It finds the video again after "next episode". Removal of the plugin leaves no changes.
+**Pass:** the script loads on Jellyfin 12.4. It finds the video again after "next episode". Removal of the plugin leaves no changes.
 
 ### Phase 2: WebGL renderer
 Build WebGL first, because it operates on HTTP and on more devices. Add the controller, the canvas, the subtitle copy and a simple switch.
@@ -170,7 +170,7 @@ Run the full test table, write the install guide, and create the plugin reposito
 
 | Area | Values |
 |---|---|
-| Server | 10.11.11 (first) and 12.x |
+| Server | 12.4 and later 12.x versions |
 | Address | HTTPS, `localhost`, HTTP on the local network |
 | Browser | Chrome or Brave, Firefox, Safari |
 | GPU | RX 9070 and one slow integrated GPU |
@@ -199,6 +199,6 @@ Run the full test table, write the install guide, and create the plugin reposito
 ## 12. Decisions
 
 1. **Project:** our own plugin, in a private repository until it is ready.
-2. **Server versions:** 10.11 and 12.x. Version 10.11 is the most important, because the project server uses it.
+2. **Server version:** 12.x only. The project server uses 12.4.0.
 3. **Injection method:** our own middleware, so that the user installs one plugin.
 4. **HTTPS:** not necessary. Without HTTPS, the plugin uses WebGL. The project server uses plain HTTP, so WebGL is the most important renderer.
