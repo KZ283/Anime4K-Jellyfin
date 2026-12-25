@@ -1,25 +1,33 @@
+import type { Preset } from './options.ts';
 import type { Size } from './renderers/renderer.ts';
 
 const STORAGE_KEY = 'anime4k-jellyfin.slowRenderers';
 
-/** The renderers that were too slow, for each combination of video size and output size. */
+/** The work that a renderer does for each frame. */
+export interface Workload {
+  readonly video: Size;
+  readonly output: Size;
+  readonly preset: Preset;
+}
+
+/** The renderers that were too slow, for each workload. */
 type SlowRenderers = Record<string, string[]>;
 
 function read(): SlowRenderers {
   return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as SlowRenderers;
 }
 
-function sizeKey(video: Size, output: Size): string {
-  return `${video.width}x${video.height} to ${output.width}x${output.height}`;
+function keyOf({ video, output, preset }: Workload): string {
+  return `${preset}: ${video.width}x${video.height} to ${output.width}x${output.height}`;
 }
 
-export function isKnownAsSlow(renderer: string, video: Size, output: Size): boolean {
-  return read()[sizeKey(video, output)]?.includes(renderer) ?? false;
+export function isKnownAsSlow(renderer: string, workload: Workload): boolean {
+  return read()[keyOf(workload)]?.includes(renderer) ?? false;
 }
 
-export function rememberAsSlow(renderer: string, video: Size, output: Size): void {
+export function rememberAsSlow(renderer: string, workload: Workload): void {
   const slowRenderers = read();
-  (slowRenderers[sizeKey(video, output)] ??= []).push(renderer);
+  (slowRenderers[keyOf(workload)] ??= []).push(renderer);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(slowRenderers));
 }
 

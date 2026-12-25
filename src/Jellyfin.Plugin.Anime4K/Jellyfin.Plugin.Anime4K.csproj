@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AnalysisMode>Recommended</AnalysisMode>
@@ -19,6 +19,7 @@
   <ItemGroup>
     <ClientFile Include="../../web/dist/**/*.js" />
     <EmbeddedResource Include="@(ClientFile)" LogicalName="client/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Configuration/page.html" LogicalName="configuration/page.html" />
   </ItemGroup>
 
   <Target Name="CheckClientFiles" BeforeTargets="BeforeBuild">

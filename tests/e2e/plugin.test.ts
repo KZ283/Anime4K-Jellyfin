@@ -12,10 +12,11 @@ import { type Item, jellyfinDir, JellyfinServer } from './jellyfin-server.ts';
 import {
   assertCanvasIs4k,
   assertSimilar,
-  clickButton,
   ENABLED,
   launchBrowser,
+  pauseAt,
   playEpisode,
+  toggleUpscale,
   videoPicture,
   waitForPlayback,
   waitForStatus,
@@ -64,29 +65,21 @@ describe('Jellyfin with the plugin', { concurrency: true, timeout: 90_000 }, () 
       assert.equal((await fetch(`${server.url}/Anime4K/client/unknown.js`)).status, 404);
     });
 
-    test('upscales with WebGPU after a click on the button', async () => {
+    test('upscales with WebGPU after the user enables it', async () => {
       const page = await playEpisode(browser, server, episodes[0]!);
-      const button = page.locator('.btnAnime4k');
-      assert.equal(await button.getAttribute('title'), 'Anime4K: Off');
-      assert.equal(await button.getAttribute('aria-pressed'), 'false');
+      await waitForStatus(page, 'Off');
 
-      await page.evaluate(() => document.querySelector('video')!.pause());
+      await pauseAt(page, 30);
       const normal = await videoPicture(page);
-      await clickButton(page);
+      await toggleUpscale(page);
       await waitForStatus(page, 'On (WebGPU)');
-      assert.equal(await button.getAttribute('aria-pressed'), 'true');
       await assertCanvasIs4k(page);
       await assertSimilar(page, normal, await videoPicture(page));
 
-      await page.evaluate(() => new Promise((resolve) => {
-        const video = document.querySelector('video')!;
-        video.onseeked = resolve;
-        video.currentTime = 60;
-      }));
-      await page.waitForTimeout(500);
+      await pauseAt(page, 60);
       const upscaledAfterSeek = await videoPicture(page);
 
-      await clickButton(page);
+      await toggleUpscale(page);
       await waitForStatus(page, 'Off');
       assert.equal(await page.locator('.anime4kCanvas').count(), 0);
       await assertSimilar(page, await videoPicture(page), upscaledAfterSeek);
@@ -96,7 +89,7 @@ describe('Jellyfin with the plugin', { concurrency: true, timeout: 90_000 }, () 
     test('keeps the subtitles visible and continues with the next episode', async () => {
       const page = await playEpisode(browser, server, episodes[0]!);
       await page.screenshot({ path: path.join(screenshots, 'srt-normal.png') });
-      await clickButton(page);
+      await toggleUpscale(page);
       await waitForStatus(page, 'On (WebGPU)');
       assert.match(await page.locator('.anime4kCue').innerText(), /SUBTITLE-TEST srt$/);
       await page.screenshot({ path: path.join(screenshots, 'srt.png') });
@@ -117,12 +110,11 @@ describe('Jellyfin with the plugin', { concurrency: true, timeout: 90_000 }, () 
 
     test('uses WebGL on a plain HTTP address', async () => {
       const page = await playEpisode(browser, server, episodes[0]!, { storage: ENABLED, origin: 'http://jellyfin.test:8201' });
-      await waitForStatus(page, 'On (WebGL). This browser or address does not permit WebGPU');
+      await waitForStatus(page, 'On (WebGL). This address does not permit WebGPU');
       await assertCanvasIs4k(page);
-      await page.evaluate(() => document.querySelector('video')!.pause());
-      await page.waitForTimeout(500);
+      await pauseAt(page, 30);
       const upscaled = await videoPicture(page);
-      await clickButton(page);
+      await toggleUpscale(page);
       await waitForStatus(page, 'Off');
       await assertSimilar(page, await videoPicture(page), upscaled);
       await page.context().close();

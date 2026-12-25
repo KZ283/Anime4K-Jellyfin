@@ -3,6 +3,9 @@ import { after, before, test } from 'node:test';
 import type { Browser, Page } from 'playwright-core';
 import { bundle, launchBrowser, loadScript, openPage } from './test-browser.ts';
 
+/** The answer of the server to the request for its settings. */
+const DEFAULTS = JSON.stringify({ Enabled: false, Preset: 'A', Renderer: 'Auto', MaxHeight: 0 });
+
 let browser: Browser;
 let script: string;
 
@@ -31,7 +34,7 @@ async function openAndClosePlayer(page: Page): Promise<void> {
 }
 
 test('starts one time when the script loads twice', async () => {
-  const page = await openPage(browser, { 'main.js': script });
+  const page = await openPage(browser, { 'main.js': script, defaults: DEFAULTS });
   const messages = collectMessages(page);
 
   // Different versions in the address make the browser run the module twice.
@@ -43,7 +46,7 @@ test('starts one time when the script loads twice', async () => {
 });
 
 test('does not throw into the page when the start fails', async () => {
-  const page = await openPage(browser, { 'main.js': script });
+  const page = await openPage(browser, { 'main.js': script, defaults: DEFAULTS });
   const messages = collectMessages(page);
 
   await page.evaluate(() => {

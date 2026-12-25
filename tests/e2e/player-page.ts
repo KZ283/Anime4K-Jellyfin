@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { type Browser, chromium, type Page } from 'playwright-core';
+import { type Browser, chromium, type Locator, type Page } from 'playwright-core';
 import type { Item, JellyfinServer } from './jellyfin-server.ts';
 
 /** The saved setting of a user who enabled the upscale. */
@@ -65,9 +65,43 @@ export async function assertCanvasIs4k(page: Page): Promise<void> {
   assert.deepEqual(size, [3840, 2160]);
 }
 
-/** Clicks the button from the page, because Jellyfin hides the control bar after some seconds. */
-export function clickButton(page: Page): Promise<void> {
-  return page.locator('.btnAnime4k').evaluate((button: HTMLButtonElement) => button.click());
+export async function openMenu(page: Page): Promise<void> {
+  // Jellyfin shows the control bar after the mouse moved.
+  await page.mouse.move(500, 200);
+  await page.mouse.move(560, 240);
+  await page.locator('.btnAnime4k').click();
+  await page.locator('.anime4kSheet').waitFor();
+}
+
+/** Finds a row of the open menu by its name. */
+export function menuRow(page: Page, text: string): Locator {
+  const name = page.locator('.actionSheetItemText').getByText(text, { exact: true });
+  return page.locator('.anime4kSheet .actionSheetMenuItem').filter({ has: name });
+}
+
+export async function toggleUpscale(page: Page): Promise<void> {
+  await openMenu(page);
+  await menuRow(page, 'Upscale').click();
+  await page.keyboard.press('Escape');
+}
+
+/**
+ * Pauses the video at a fixed time and waits until the browser shows this frame.
+ * With a high load, the picture of a paused video can be older than its `currentTime`.
+ */
+export async function pauseAt(page: Page, time: number): Promise<void> {
+  await page.evaluate((target) => new Promise<void>((resolve) => {
+    const video = document.querySelector('video')!;
+    const waitForTarget: VideoFrameRequestCallback = (_, { mediaTime }) => {
+      if (Math.abs(mediaTime - target) < 0.1) resolve();
+      else video.requestVideoFrameCallback(waitForTarget);
+    };
+    video.requestVideoFrameCallback(waitForTarget);
+    video.pause();
+    video.currentTime = target;
+  }), time);
+  // The plugin renders the same frame now.
+  await page.waitForTimeout(300);
 }
 
 /** Takes a screenshot of the picture without the controls and the subtitles. */

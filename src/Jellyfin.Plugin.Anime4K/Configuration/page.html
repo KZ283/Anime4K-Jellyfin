@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Anime4K</title>
+</head>
+<body>
+  <div id="Anime4kPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+      <div class="content-primary">
+        <form id="Anime4kForm">
+          <div class="sectionTitleContainer">
+            <h2 class="sectionTitle">Anime4K</h2>
+          </div>
+          <p>These values apply to all users until they select a different value in the player. The menu opens with the star button in the player controls.</p>
+
+          <div class="checkboxContainer checkboxContainer-withDescription">
+            <label class="emby-checkbox-label">
+              <input id="Anime4kEnabled" type="checkbox" is="emby-checkbox">
+              <span>Upscale video automatically</span>
+            </label>
+            <div class="fieldDescription checkboxFieldDescription">The upscale uses the GPU of each viewer, not the GPU of the server.</div>
+          </div>
+
+          <div class="selectContainer">
+            <label class="selectLabel" for="Anime4kPreset">Preset</label>
+            <select id="Anime4kPreset" is="emby-select" class="emby-select-withcolor emby-select">
+              <option value="A">A: for blurry video, such as most 1080p anime</option>
+              <option value="B">B: for video with hard edges, such as most 720p anime</option>
+              <option value="C">C: for sharp video and old 480p anime</option>
+              <option value="AA">A+A: stronger than A, only for small video on a large screen</option>
+              <option value="BB">B+B: stronger than B, only for small video on a large screen</option>
+              <option value="CA">C+A: stronger than C, only for small video on a large screen</option>
+            </select>
+          </div>
+
+          <div class="selectContainer">
+            <label class="selectLabel" for="Anime4kRenderer">Renderer</label>
+            <select id="Anime4kRenderer" is="emby-select" class="emby-select-withcolor emby-select">
+              <option value="Auto">Auto: WebGPU first, then WebGL</option>
+              <option value="WebGPU">WebGPU only</option>
+              <option value="WebGL">WebGL only</option>
+            </select>
+            <div class="fieldDescription">Browsers permit WebGPU only on HTTPS addresses. "Auto" is the best value for most servers.</div>
+          </div>
+
+          <div class="selectContainer">
+            <label class="selectLabel" for="Anime4kMaxHeight">Maximum height</label>
+            <select id="Anime4kMaxHeight" is="emby-select" class="emby-select-withcolor emby-select">
+              <option value="0">Height of the screen</option>
+              <option value="2160">2160p</option>
+              <option value="1440">1440p</option>
+              <option value="1080">1080p</option>
+            </select>
+            <div class="fieldDescription">A smaller picture needs less GPU power.</div>
+          </div>
+
+          <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+            <span>Save</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const pluginId = 'e1d6143e-b2e8-4ffc-a277-4b17ab1d1b4c';
+        const page = document.querySelector('#Anime4kPage');
+        const form = page.querySelector('#Anime4kForm');
+        const enabled = page.querySelector('#Anime4kEnabled');
+        const preset = page.querySelector('#Anime4kPreset');
+        const renderer = page.querySelector('#Anime4kRenderer');
+        const maxHeight = page.querySelector('#Anime4kMaxHeight');
+
+        page.addEventListener('pageshow', async () => {
+          Dashboard.showLoadingMsg();
+          const configuration = await ApiClient.getPluginConfiguration(pluginId);
+          enabled.checked = configuration.Enabled;
+          preset.value = configuration.Preset;
+          renderer.value = configuration.Renderer;
+          maxHeight.value = configuration.MaxHeight;
+          Dashboard.hideLoadingMsg();
+        });
+
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          Dashboard.showLoadingMsg();
+          const result = await ApiClient.updatePluginConfiguration(pluginId, {
+            Enabled: enabled.checked,
+            Preset: preset.value,
+            Renderer: renderer.value,
+            MaxHeight: Number(maxHeight.value),
+          });
+          Dashboard.processPluginConfigurationUpdateResult(result);
+        });
+      })();
+    </script>
+  </div>
+</body>
+</html>

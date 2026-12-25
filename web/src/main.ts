@@ -1,6 +1,7 @@
 import { PlayerMonitor } from './jellyfin/player-monitor.ts';
 import { log } from './log.ts';
 import { PlayerSession } from './player-session.ts';
+import { loadDefaults } from './settings.ts';
 import { addStyles } from './styles.ts';
 
 // A second copy of the script has its own module scope, so the mark must be on the page.
@@ -11,6 +12,7 @@ function start(): void {
   Object.defineProperty(globalThis, STARTED, { value: true });
 
   addStyles();
+  loadDefaults().catch((error: unknown) => log('The defaults of the server are not available', error));
   let session: PlayerSession | undefined;
   new PlayerMonitor({
     onAttached: (player) => {

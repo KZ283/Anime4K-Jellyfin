@@ -9,6 +9,11 @@ test('fills the screen and keeps the shape of the video', () => {
   assert.deepEqual(outputSize(size(1440, 1080), size(3840, 2160)), size(2880, 2160));
 });
 
+test('is not higher than the maximum height', () => {
+  assert.deepEqual(outputSize(size(1280, 720), size(3840, 2160), 1440), size(2560, 1440));
+  assert.deepEqual(outputSize(size(1280, 720), size(1920, 1080), 1440), size(1920, 1080));
+});
+
 test('is never smaller than the video', () => {
   assert.deepEqual(outputSize(size(1920, 1080), size(1440, 900)), size(1920, 1080));
 });

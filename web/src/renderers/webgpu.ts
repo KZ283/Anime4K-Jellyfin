@@ -1,5 +1,16 @@
-import { ModeA } from 'anime4k-webgpu';
+import { ModeA, ModeAA, ModeB, ModeBB, ModeC, ModeCA } from 'anime4k-webgpu';
+import type { Preset } from '../options.ts';
+import { webGpuProblem } from '../webgpu-support.ts';
 import type { CreateRenderer } from './renderer.ts';
+
+const PIPELINES: Record<Preset, typeof ModeA> = {
+  A: ModeA,
+  B: ModeB,
+  C: ModeC,
+  AA: ModeAA,
+  BB: ModeBB,
+  CA: ModeCA,
+};
 
 const COPY_SHADER = /* wgsl */ `
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -32,7 +43,8 @@ function getDevice(): Promise<GPUDevice> {
 }
 
 async function requestDevice(): Promise<GPUDevice> {
-  if (!('gpu' in navigator)) throw new Error('This browser or address does not permit WebGPU');
+  const problem = webGpuProblem();
+  if (problem) throw new Error(problem);
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('WebGPU found no GPU');
   const device = await adapter.requestDevice();
@@ -74,7 +86,7 @@ async function checkErrors<T>(device: GPUDevice, build: () => T): Promise<T> {
   return result;
 }
 
-export const createRenderer: CreateRenderer = async ({ video, canvas, output, onLost }) => {
+export const createRenderer: CreateRenderer = async ({ video, canvas, output, preset, onLost }) => {
   const device = await getDevice();
   void device.lost.then(({ message }) => onLost(new Error(`WebGPU stopped: ${message}`)));
 
@@ -93,7 +105,7 @@ export const createRenderer: CreateRenderer = async ({ video, canvas, output, on
       format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    const upscale = new ModeA({ device, inputTexture: frame, nativeDimensions: native, targetDimensions: output });
+    const upscale = new PIPELINES[preset]({ device, inputTexture: frame, nativeDimensions: native, targetDimensions: output });
 
     const module = device.createShaderModule({ code: COPY_SHADER });
     const copy = device.createRenderPipeline({

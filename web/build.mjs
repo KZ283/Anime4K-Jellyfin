@@ -17,5 +17,8 @@ await build({
   splitting: true,
   minify: true,
   target: 'es2022',
+  // The published package is one block of 3.3 MB. From the source code, esbuild includes only the necessary shaders.
+  alias: { 'anime4k-webgpu': 'anime4k-webgpu-source/src/index.ts' },
+  loader: { '.wgsl': 'text' },
   logLevel: 'info',
 });

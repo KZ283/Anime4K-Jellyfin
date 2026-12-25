@@ -5,6 +5,7 @@ import { log } from './log.ts';
 import { outputSize, screenSize } from './output-size.ts';
 import { PerformanceMonitor } from './performance-monitor.ts';
 import type { CreateRenderer } from './renderers/renderer.ts';
+import type { Settings } from './settings.ts';
 import { isKnownAsSlow, rememberAsSlow } from './slow-renderers.ts';
 import { reasonForNormalVideo, waitForFrame } from './video-conditions.ts';
 
@@ -30,36 +31,41 @@ export type UpscalerState =
   | { readonly status: 'active'; readonly renderer: string; readonly problem: string | undefined }
   | { readonly status: 'unavailable'; readonly reason: string };
 
+export interface UpscalerListener {
+  onStateChange(state: UpscalerState): void;
+  onFrameRate(framesPerSecond: number): void;
+}
+
 /**
  * Shows the upscaled picture above the video of one player.
  * The video below continues to play, so normal video is visible if all renderers fail.
  */
 export class Upscaler {
   readonly #player: Player;
-  readonly #onStateChange: (state: UpscalerState) => void;
+  readonly #listener: UpscalerListener;
   #run = new AbortController();
 
-  constructor(player: Player, onStateChange: (state: UpscalerState) => void) {
+  constructor(player: Player, listener: UpscalerListener) {
     this.#player = player;
-    this.#onStateChange = onStateChange;
+    this.#listener = listener;
   }
 
-  /** Starts the upscale of the current source. Call it again when the source, the size or the conditions change. */
-  async start(): Promise<void> {
+  /** Starts the upscale of the current source. Call it again when the source, the settings or the conditions change. */
+  async start(settings: Settings): Promise<void> {
     const { video } = this.#player;
     const signal = this.#beginRun();
-    this.#onStateChange({ status: 'starting' });
+    this.#listener.onStateChange({ status: 'starting' });
 
     await waitForFrame(video, signal);
     if (signal.aborted) return;
     const reason = reasonForNormalVideo(video);
-    if (reason) this.#onStateChange({ status: 'unavailable', reason });
-    else await this.#startRenderer(CANDIDATES);
+    if (reason) this.#listener.onStateChange({ status: 'unavailable', reason });
+    else await this.#startRenderer(candidatesFor(settings), settings);
   }
 
   stop(): void {
     this.#run.abort();
-    this.#onStateChange({ status: 'stopped' });
+    this.#listener.onStateChange({ status: 'stopped' });
   }
 
   /** Stops the previous run and releases its resources. */
@@ -72,41 +78,48 @@ export class Upscaler {
     return signal;
   }
 
-  async #startRenderer([candidate, ...others]: readonly Candidate[], problem?: string): Promise<void> {
+  async #startRenderer([candidate, ...others]: readonly Candidate[], settings: Settings, problem?: string): Promise<void> {
     const signal = this.#beginRun();
     if (!candidate) {
-      this.#onStateChange({ status: 'unavailable', reason: problem ?? 'No renderer is available' });
+      this.#listener.onStateChange({ status: 'unavailable', reason: problem ?? 'No renderer is available' });
       return;
     }
 
     const { name, load } = candidate;
     const { video } = this.#player;
+    const { preset, maxHeight } = settings;
     const videoSize = { width: video.videoWidth, height: video.videoHeight };
-    const output = outputSize(videoSize, screenSize());
+    const output = outputSize(videoSize, screenSize(), maxHeight);
+    const workload = { video: videoSize, output, preset };
 
     const useNextRenderer = (error: unknown): void => {
       if (signal.aborted) return;
       log(`${name} stopped`, error);
-      void this.#startRenderer(others, error instanceof Error ? error.message : String(error));
+      void this.#startRenderer(others, settings, error instanceof Error ? error.message : String(error));
     };
     const tooSlow = new Error(`${name} is too slow on this GPU`);
-    if (isKnownAsSlow(name, videoSize, output)) {
+    if (isKnownAsSlow(name, workload)) {
       useNextRenderer(tooSlow);
       return;
     }
 
     try {
       const canvas = this.#addCanvas(signal);
-      const creation = load().then(({ createRenderer }) => createRenderer({ video, canvas, output, onLost: useNextRenderer }));
+      const creation = load().then(({ createRenderer }) => createRenderer({ video, canvas, output, preset, onLost: useNextRenderer }));
       // This also releases a renderer that is ready only after the time limit.
       creation.then((renderer) => onAbort(signal, () => renderer.destroy()), () => undefined);
       const renderer = await withTimeLimit(creation, START_LIMIT_MS, `${name} did not start in time`);
       if (signal.aborted) return;
 
-      const monitor = new PerformanceMonitor(video, () => {
-        rememberAsSlow(name, videoSize, output);
-        useNextRenderer(tooSlow);
-      }, signal);
+      const monitor = new PerformanceMonitor({
+        video,
+        signal,
+        onFrameRate: (framesPerSecond) => this.#listener.onFrameRate(framesPerSecond),
+        onSlow: () => {
+          rememberAsSlow(name, workload);
+          useNextRenderer(tooSlow);
+        },
+      });
 
       startFrameLoop({
         video,
@@ -119,7 +132,7 @@ export class Upscaler {
           monitor.frameRendered();
           if (!canvas.hidden) return;
           canvas.hidden = false;
-          this.#onStateChange({ status: 'active', renderer: name, problem });
+          this.#listener.onStateChange({ status: 'active', renderer: name, problem });
         },
         onError: useNextRenderer,
       });
@@ -139,4 +152,9 @@ export class Upscaler {
     onAbort(signal, () => canvas.remove());
     return canvas;
   }
+}
+
+/** Returns all renderers for "Auto". If the user selected a renderer, the plugin does not use a different one. */
+function candidatesFor({ renderer }: Settings): readonly Candidate[] {
+  return renderer === 'Auto' ? CANDIDATES : CANDIDATES.filter(({ name }) => name === renderer);
 }

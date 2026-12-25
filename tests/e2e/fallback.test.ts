@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { Browser, Page } from 'playwright-core';
 import { type Item, JellyfinServer } from './jellyfin-server.ts';
-import { clickButton, ENABLED, launchBrowser, playEpisode, waitForPlayback, waitForStatus } from './player-page.ts';
+import { ENABLED, launchBrowser, playEpisode, toggleUpscale, waitForPlayback, waitForStatus } from './player-page.ts';
 
 function makeWebGpuSlow(): void {
   GPUQueue.prototype.onSubmittedWorkDone = () => new Promise((resolve) => { setTimeout(resolve, 150); });
@@ -70,7 +70,7 @@ describe('Fallback', { concurrency: 3, timeout: 120_000 }, () => {
     await page.context().close();
   });
 
-  test('changes to WebGL when WebGPU is too slow, and remembers it until a click on the button', async () => {
+  test('changes to WebGL when WebGPU is too slow, and remembers it until the user changes a setting', async () => {
     const page = await play(makeWebGpuSlow);
     await waitForStatus(page, 'On (WebGPU)');
     await waitForStatus(page, 'On (WebGL). WebGPU is too slow');
@@ -86,8 +86,8 @@ describe('Fallback', { concurrency: 3, timeout: 120_000 }, () => {
     await waitForStatus(page, 'On (WebGL). WebGPU is too slow');
     assert.ok(!(await statuses.jsonValue()).includes('Anime4K: On (WebGPU)'));
 
-    await clickButton(page);
-    await clickButton(page);
+    await toggleUpscale(page);
+    await toggleUpscale(page);
     await waitForStatus(page, 'On (WebGPU)');
     await page.context().close();
   });

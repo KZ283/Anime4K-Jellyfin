@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: Phases 0 to 4 are complete. Next: Phase 5. Date: 2026-12-26.
+Status: Phases 0 to 5 are complete. Next: Phase 6. Date: 2026-12-26.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -85,7 +85,7 @@ Alternative: use the File Transformation or JavaScript Injector plugin. This is 
 
 Both renderers have the same small interface: start, render one frame, change size, stop. The controller does not know which renderer is active.
 
-Each renderer is a separate file. The browser downloads it only when the user enables Anime4K. The compressed size is 927 KB for WebGPU and 89 KB for WebGL with small networks. The reference player needs only 220 KB for WebGPU, because it includes only the necessary shaders. Do the same in Phase 3.
+Each renderer is a separate file. The browser downloads it only when the user enables Anime4K. The compressed size is 230 KB for WebGPU and less than 100 KB for WebGL.
 
 ## 5. Automatic fallback
 
@@ -122,10 +122,10 @@ WebGPU (large networks) → WebGL (small networks) → normal video.
 
 ## 7. Player menu
 
-- **Main switch:** on or off. The default is off.
+- **Upscale:** on or off. The default is off.
 - **Renderer:** Auto, WebGPU or WebGL. Options that are not available are disabled, with the reason.
-- **Preset:** A, B, C, A+A, B+B or C+A, with a short description.
-- **Maximum height:** Auto (screen height), 1440p or 2160p.
+- **Preset:** A, B, C, A+A, B+B or C+A, with a short description. The list stays open, so that the user can compare the results.
+- **Maximum height:** the screen height, 2160p, 1440p or 1080p.
 - **Status:** the active renderer, the frame rate, and the reason for a fallback.
 
 The browser saves the choices of each user. The menu must work with a keyboard and use the Jellyfin theme. Use the design skills before the menu work starts.
@@ -152,10 +152,8 @@ The plugin follows the rules in section 5. The tests cause each failure on purpo
 
 **Not tested:** a real slow GPU, and native fullscreen on an iPhone.
 
-### Phase 5: Menu and dashboard
-Build the menu in section 7 and the settings page.
-
-**Pass:** all options work with the mouse and with the keyboard, at computer and phone sizes.
+### Phase 5: Menu and dashboard (complete)
+The star button opens the menu of section 7, in the style of the Jellyfin menus. If a plain HTTP address blocks WebGPU, the menu explains the browser setting. The dashboard page sets the values for users who made no selection. The WebGPU file contains only the necessary shaders: 804 KB with all six presets, not 3.3 MB.
 
 ### Phase 6: Release
 Run the full test table, write the install guide, and create the plugin repository manifest and the packages.
