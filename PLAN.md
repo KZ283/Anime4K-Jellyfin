@@ -1,0 +1,204 @@
+# Plan: Anime4K plugin for Jellyfin Web
+
+Status: Phase 0 is complete. Next: Phase 1. Date: 2026-12-25.
+
+The test results are in [docs/phase-0.md](docs/phase-0.md).
+
+## 1. Goal
+
+The plugin upscales anime in the Jellyfin web player, on the GPU of the viewer. It has two renderers, WebGPU and WebGL. It selects the best renderer automatically and returns to normal video if a renderer fails.
+
+**The most important rule:** playback must never stop because of the plugin. The original `<video>` element always continues to play below the canvas.
+
+### In version 1
+- WebGPU renderer, WebGL renderer and automatic fallback.
+- Presets A, B, C, A+A, B+B and C+A.
+- A button and a menu in the player, with status and frame rate.
+- A dashboard page with server defaults.
+
+### Not in version 1
+- Upscale on the server. It uses the server GPU and changes the stream, so it is a different project.
+- Native TV and mobile players. They do not run web scripts.
+- HDR and Dolby Vision video. The plugin stays off for these.
+- Darken Lines and Thin Lines. These are candidates for version 2.
+
+## 2. Similar projects
+
+Three projects have a similar goal. I read their documents, but I did not run them.
+
+| Project | Method | License | Difference from this plan |
+|---|---|---|---|
+| [NotJuu/jellyfin4k](https://github.com/NotJuu/jellyfin4k) | Full plugin. WebGL2 in the browser, plus upscale on the server | MIT | No WebGPU in its documents |
+| [poprox24/Anime4K-for-Jellyfin](https://github.com/poprox24/Anime4K-for-Jellyfin) | One script. WebGPU only | MIT | No WebGL. Needs the JavaScript Injector plugin |
+| [chip44/jellyfin-plugin-anime4k](https://github.com/chip44/jellyfin-plugin-anime4k) | One script. WebGL only | GPL-2.0 | No WebGPU. Needs an injector plugin |
+
+None of them describes WebGPU and WebGL together with automatic fallback. That is the reason for this plugin.
+
+**Decision:** build our own plugin. Use the good ideas of `jellyfin4k`, and give credit to it.
+
+## 3. Facts that control the design
+
+| Fact | Result for the design |
+|---|---|
+| WebGPU operates only on HTTPS or `localhost` | On `http://192.168.x.x`, the plugin must use WebGL. The menu must tell the user why |
+| Jellyfin 12.4 uses .NET 10 | Support 12.x only. Version 10.11 needs a second build with .NET 9 |
+| Jellyfin has no official method to add scripts to the web client | The plugin must add its script when the server sends `index.html` |
+| Jellyfin shows subtitles in different ways: a custom element, libass, bitmap renderers or native browser cues | Native cues are the default for SRT. The canvas hides them, so the plugin shows a copy above the canvas |
+| The libraries upscale by 2× in each step | Scale the result to the screen size after that |
+| Each new WebGPU device leaks memory | Use one shared device |
+| With the same networks, WebGL is not faster than WebGPU | The fallback changes to smaller networks |
+| Compiled Jellyfin plugins link to GPLv3 packages | Release the plugin under GPLv3 |
+
+### Reference measurements
+
+These values are from the reference player, on an RX 9070, from 1080p to 2160p. A 24 FPS video allows about 41 ms for each frame.
+
+| Preset | WebGPU | WebGL |
+|---|---|---|
+| A | 10.4 ms | 1.7 ms |
+| B | 10.2 ms | 1.6 ms |
+| C | 6.6 ms | 1.3 ms |
+
+WebGL is faster there because it uses smaller networks. The two renderers do not give the same quality. This GPU is fast, so tests on a slow GPU are necessary.
+
+## 4. Architecture
+
+### Server part (C#)
+1. **Script injection:** middleware adds one script tag to `index.html`. It does not change files on the disk. `jellyfin4k` uses this method for 12.x and 10.11.
+2. **File endpoint:** the plugin serves its own script and shader files. It uses no external CDN, so it also operates without internet.
+3. **Settings:** defaults for on/off, renderer, preset and maximum output height.
+
+Alternative: use the File Transformation or JavaScript Injector plugin. This is less work, but the user must install a second plugin.
+
+### Client part (TypeScript)
+
+| Module | Task |
+|---|---|
+| Player monitor | Finds the Jellyfin `<video>` element. Detects a new video, a new size and the end of playback |
+| Capability check | Tests WebGPU and WebGL one time, with a 5 second limit |
+| Controller | Owns the state, the fallback and the canvas |
+| WebGPU renderer | Uses the presets of `anime4k-webgpu` (MIT), one shared device and our own render loop |
+| WebGL renderer | Uses `anime4k.js` (MIT) in display mode |
+| Subtitle copy | Shows native cues above the canvas, with the style settings of the user |
+| Performance monitor | Measures rendered frames against the video frame rate |
+| Menu | Player button, settings and status |
+
+Both renderers have the same small interface: start, render one frame, change size, stop. The controller does not know which renderer is active.
+
+Each renderer is a separate file. The browser downloads it only when the user enables Anime4K. The compressed size is 927 KB for WebGPU and 89 KB for WebGL with small networks. The reference player needs only 220 KB for WebGPU, because it includes only the necessary shaders. Do the same in Phase 3.
+
+## 5. Automatic fallback
+
+### Order
+WebGPU (large networks) → WebGL (small networks) → normal video.
+
+### Conditions
+
+| Condition | Action in Auto mode |
+|---|---|
+| WebGPU is not available, or the page is not secure | Start with WebGL |
+| WebGPU does not start in 20 seconds | Change to WebGL |
+| The GPU connection is lost, or a render gives an error | Change to WebGL |
+| One render takes more than 5 seconds | Change to WebGL |
+| Performance is low for three measurements in sequence, 1 second each | Change to WebGL |
+| WebGL has one of these problems | Change to normal video and show the reason |
+
+### Rules
+- **Manual selection:** if the user selects WebGPU or WebGL, do not change the renderer. Show normal video and the reason.
+- **No loops:** in one video, the plugin only moves down the order. It does not try a failed renderer again until the user restarts it.
+- **Memory:** save the renderer that worked for this resolution and preset. Use it first the next time.
+- **Low performance:** ignore the measurements during seek, buffering and pause.
+- **First frame:** keep the canvas hidden until the first frame is ready. The user then sees no black flash.
+
+## 6. Conditions that pause or disable the upscale
+
+| Condition | Action |
+|---|---|
+| Hidden tab, picture-in-picture or native fullscreen | Pause, and show normal video |
+| Source height is equal to or more than the output height | Stay off, because there is nothing to upscale |
+| HDR or Dolby Vision | Stay off |
+| Not sufficient GPU memory for the preset | Tell the user to select preset C |
+
+## 7. Player menu
+
+- **Main switch:** on or off. The default is off.
+- **Renderer:** Auto, WebGPU or WebGL. Options that are not available are disabled, with the reason.
+- **Preset:** A, B, C, A+A, B+B or C+A, with a short description.
+- **Maximum height:** Auto (screen height), 1440p or 2160p.
+- **Status:** the active renderer, the frame rate, and the reason for a fallback.
+
+The browser saves the choices of each user. The menu must work with a keyboard and use the Jellyfin theme. Use the design skills before the menu work starts.
+
+## 8. Phases
+
+Each phase ends with a test. Do not start the next phase before the test passes.
+
+### Phase 0: Remove the unknowns (complete)
+See [docs/phase-0.md](docs/phase-0.md) for the results and the open checks.
+
+### Phase 1: Plugin base
+Create the server part, the script injection and the player monitor.
+
+**Pass:** the script loads on each supported server version. It finds the video again after "next episode". Removal of the plugin leaves no changes.
+
+### Phase 2: WebGL renderer
+Build WebGL first, because it operates on HTTP and on more devices. Add the controller, the canvas, the subtitle copy and a simple switch.
+
+**Pass:** 1080p video plays for one full episode with correct seek, pause and subtitles.
+
+### Phase 3: WebGPU renderer
+Add the second renderer behind the same interface.
+
+**Pass:** the same tests as Phase 2, plus a quality comparison on the same frames.
+
+### Phase 4: Automatic fallback
+Add the capability check, the performance monitor and the rules in section 5.
+
+**Pass:** cause each failure in section 5 on purpose. Playback continues each time, and the menu shows the correct reason.
+
+### Phase 5: Menu and dashboard
+Build the menu in section 7 and the settings page.
+
+**Pass:** all options work with the mouse and with the keyboard, at computer and phone sizes.
+
+### Phase 6: Release
+Run the full test table, write the install guide, and create the plugin repository manifest and the packages.
+
+**Pass:** a clean Jellyfin server installs the plugin from the repository address.
+
+## 9. Test table
+
+| Area | Values |
+|---|---|
+| Server | 12.x |
+| Address | HTTPS, `localhost`, HTTP on the local network |
+| Browser | Chrome or Brave, Firefox, Safari |
+| GPU | RX 9070 and one slow integrated GPU |
+| Source | 480p, 720p, 1080p, 2160p, HDR |
+| Delivery | Direct play, remux, transcode with a quality change |
+| Subtitles | None, SRT, ASS, PGS, native cues |
+| Actions | Seek, pause, speed change, next episode, fullscreen, picture-in-picture, tab change |
+
+## 10. Risks
+
+| Risk | Level | Action |
+|---|---|---|
+| A Jellyfin update changes the player page | High | Keep all page selectors in one module. If the player is not found, do nothing |
+| The canvas hides subtitles | Medium | Solution found in Phase 0. Include each subtitle type in the automatic tests |
+| `anime4k-webgpu` had its last release in June 2024 | Medium | Pin the version, and keep a copy that we can correct |
+| Slow GPUs drop frames | Medium | Performance monitor and fallback |
+| High power use on laptops | Medium | Default is off, and pause when the tab is hidden |
+| Another plugin also changes `index.html` | Medium | Test together with File Transformation and JavaScript Injector |
+
+## 11. Licenses
+
+- Anime4K, `anime4k-webgpu` and `anime4k.js` use the MIT license. Include their license texts.
+- Release this plugin under GPLv3.
+- Do not copy code from the reference player. Use only its general design.
+
+## 12. Decisions
+
+1. **Project:** our own plugin, in a private repository until it is ready.
+2. **Server version:** 12.x only.
+3. **Injection method:** our own middleware, so that the user installs one plugin.
+4. **HTTPS:** not necessary. Without HTTPS, the plugin uses WebGL.

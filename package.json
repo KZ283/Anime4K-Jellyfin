@@ -1,0 +1,24 @@
+{
+  "name": "anime4k-jellyfin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Real-time Anime4K upscaling for Jellyfin Web, with WebGPU, WebGL and automatic fallback",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "anime4k-webgpu": "^1.0.0",
+    "anime4k.js": "^1.1.10"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  }
+}

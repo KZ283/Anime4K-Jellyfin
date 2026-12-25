@@ -1,0 +1,10 @@
+node_modules/
+dist/
+bin/
+obj/
+
+# Local test data: server state, generated videos, screenshots
+.local/
+.playwright-mcp/
+
+*.log
