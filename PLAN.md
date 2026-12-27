@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: All phases are complete. Version 0.4.0 is public. Date: 2026-12-26.
+Status: All phases are complete. Version 0.4.1 is public. Date: 2026-12-27.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -106,7 +106,8 @@ WebGPU (large networks) → WebGL (small networks) → normal video.
 ### Rules
 - **Manual selection:** if the user selects WebGPU or WebGL, do not change the renderer. Show normal video and the reason.
 - **No loops:** in one video, the plugin only moves down the order. It does not try a failed renderer again until the user restarts it.
-- **Memory:** save which renderer was too slow for this video size and output size, and do not use it the next time. A click on the button clears this memory.
+- **Memory:** remember which renderer was too slow for this video size and output size while the player is open. Do not save it, because the cause can be temporary. A change in the menu clears this memory.
+- **New attempts:** if all renderers failed, try them again after 10 seconds, 1 minute and 5 minutes.
 - **Low performance:** ignore the measurements during seek, buffering and pause.
 - **First frame:** keep the canvas hidden until the first frame is ready. The user then sees no black flash.
 

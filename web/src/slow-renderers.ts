@@ -1,8 +1,6 @@
 import type { Preset } from './options.ts';
 import type { Size } from './renderers/renderer.ts';
 
-const STORAGE_KEY = 'anime4k-jellyfin.slowRenderers';
-
 /** The work that a renderer does for each frame. */
 export interface Workload {
   readonly video: Size;
@@ -10,27 +8,26 @@ export interface Workload {
   readonly preset: Preset;
 }
 
-/** The renderers that were too slow, for each workload. */
-type SlowRenderers = Record<string, string[]>;
+/**
+ * The renderers that were too slow in one player, so the next episode does not try them again.
+ * Do not save this list: a GPU that was busy for a short time is not always too slow.
+ */
+export class SlowRenderers {
+  readonly #keys = new Set<string>();
 
-function read(): SlowRenderers {
-  return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as SlowRenderers;
+  has(renderer: string, workload: Workload): boolean {
+    return this.#keys.has(keyOf(renderer, workload));
+  }
+
+  add(renderer: string, workload: Workload): void {
+    this.#keys.add(keyOf(renderer, workload));
+  }
+
+  clear(): void {
+    this.#keys.clear();
+  }
 }
 
-function keyOf({ video, output, preset }: Workload): string {
-  return `${preset}: ${video.width}x${video.height} to ${output.width}x${output.height}`;
-}
-
-export function isKnownAsSlow(renderer: string, workload: Workload): boolean {
-  return read()[keyOf(workload)]?.includes(renderer) ?? false;
-}
-
-export function rememberAsSlow(renderer: string, workload: Workload): void {
-  const slowRenderers = read();
-  (slowRenderers[keyOf(workload)] ??= []).push(renderer);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(slowRenderers));
-}
-
-export function forgetSlowRenderers(): void {
-  localStorage.removeItem(STORAGE_KEY);
+function keyOf(renderer: string, { video, output, preset }: Workload): string {
+  return `${renderer} ${preset}: ${video.width}x${video.height} to ${output.width}x${output.height}`;
 }

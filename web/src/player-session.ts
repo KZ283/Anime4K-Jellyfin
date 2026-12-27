@@ -3,7 +3,6 @@ import { PlayerButton } from './jellyfin/player-button.ts';
 import type { Player } from './jellyfin/player-monitor.ts';
 import { PlayerMenu } from './player-menu.ts';
 import { getSettings, saveSettings, type Settings } from './settings.ts';
-import { forgetSlowRenderers } from './slow-renderers.ts';
 import { Upscaler, type UpscalerState } from './upscaler.ts';
 
 /** Connects the button, the menu, the upscaler and the subtitles of one open player. */
@@ -62,8 +61,8 @@ export class PlayerSession {
 
   #changeSettings(changes: Partial<Settings>): void {
     saveSettings(changes);
-    // A change in the menu is also the way to try a renderer again that was too slow.
-    forgetSlowRenderers();
+    // A change in the menu is also the way to try a failed renderer again immediately.
+    this.#upscaler.forgetFailures();
     this.update();
   }
 

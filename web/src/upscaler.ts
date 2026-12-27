@@ -6,7 +6,7 @@ import { outputSize, screenSize } from './output-size.ts';
 import { PerformanceMonitor } from './performance-monitor.ts';
 import type { CreateRenderer } from './renderers/renderer.ts';
 import type { Settings } from './settings.ts';
-import { isKnownAsSlow, rememberAsSlow } from './slow-renderers.ts';
+import { SlowRenderers } from './slow-renderers.ts';
 import { reasonForNormalVideo, waitForFrame } from './video-conditions.ts';
 
 interface Candidate {
@@ -23,6 +23,12 @@ const CANDIDATES: readonly Candidate[] = [
 /** The first frame also needs this time, because the GPU driver compiles the shaders. */
 const START_LIMIT_MS = 20_000;
 const FRAME_LIMIT_MS = 5_000;
+
+/**
+ * The waiting times before a new attempt when all renderers failed. The cause can be temporary: other programs
+ * use the GPU, or the computer comes back from sleep. The list has an end, because each attempt on a slow GPU skips frames for some seconds.
+ */
+const RETRY_DELAYS_MS = [10_000, 60_000, 300_000];
 
 export type UpscalerState =
   | { readonly status: 'stopped' }
@@ -43,7 +49,9 @@ export interface UpscalerListener {
 export class Upscaler {
   readonly #player: Player;
   readonly #listener: UpscalerListener;
+  readonly #slowRenderers = new SlowRenderers();
   #run = new AbortController();
+  #retries = 0;
 
   constructor(player: Player, listener: UpscalerListener) {
     this.#player = player;
@@ -68,6 +76,12 @@ export class Upscaler {
     this.#listener.onStateChange({ status: 'stopped' });
   }
 
+  /** Permits the renderers that failed or were too slow. */
+  forgetFailures(): void {
+    this.#slowRenderers.clear();
+    this.#retries = 0;
+  }
+
   /** Stops the previous run and releases its resources. */
   #beginRun(): AbortSignal {
     this.#run.abort();
@@ -82,6 +96,7 @@ export class Upscaler {
     const signal = this.#beginRun();
     if (!candidate) {
       this.#listener.onStateChange({ status: 'unavailable', reason: problem ?? 'No renderer is available' });
+      this.#retryLater(settings, signal);
       return;
     }
 
@@ -98,7 +113,7 @@ export class Upscaler {
       void this.#startRenderer(others, settings, error instanceof Error ? error.message : String(error));
     };
     const tooSlow = new Error(`${name} is too slow on this GPU`);
-    if (isKnownAsSlow(name, workload)) {
+    if (this.#slowRenderers.has(name, workload)) {
       useNextRenderer(tooSlow);
       return;
     }
@@ -116,7 +131,7 @@ export class Upscaler {
         signal,
         onFrameRate: (framesPerSecond) => this.#listener.onFrameRate(framesPerSecond),
         onSlow: () => {
-          rememberAsSlow(name, workload);
+          this.#slowRenderers.add(name, workload);
           useNextRenderer(tooSlow);
         },
       });
@@ -139,6 +154,17 @@ export class Upscaler {
     } catch (error) {
       useNextRenderer(error);
     }
+  }
+
+  #retryLater(settings: Settings, signal: AbortSignal): void {
+    const delay = RETRY_DELAYS_MS[this.#retries];
+    if (delay === undefined) return;
+    const timer = setTimeout(() => {
+      this.#retries += 1;
+      this.#slowRenderers.clear();
+      void this.#startRenderer(candidatesFor(settings), settings);
+    }, delay);
+    onAbort(signal, () => clearTimeout(timer));
   }
 
   /** Adds a hidden canvas. Each attempt needs a new one, because a canvas accepts only one type of renderer. */

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.1
+
+- Corrected: after a short GPU load, or after a lost GPU connection, the player could show normal video until the user switched the upscale off and on. The plugin now tries again by itself, and it does not save a slow renderer permanently.
+
 ## 0.4.0
 
 First version that you can install from a repository address.
