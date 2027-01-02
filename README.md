@@ -36,6 +36,7 @@ Play a video and select the star button in the player controls.
 |---|---|
 | Upscale | On or off. The browser saves this and all other values |
 | Preset | See the table below |
+| Line effects | "Darken lines" gives the lines a darker edge. "Thin lines" makes thick lines a little thinner. Both need WebGPU |
 | Renderer | "Auto" tries WebGPU first and then WebGL |
 | Maximum height | A smaller picture needs less GPU power |
 

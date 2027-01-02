@@ -4,12 +4,12 @@ The browser part of this plugin contains code from the projects below. Each proj
 
 ## Anime4K
 
-The neural networks and the presets. https://github.com/bloc97/Anime4K
+The neural networks, the presets and the line effects. https://github.com/bloc97/Anime4K
 
 ```text
 MIT License
 
-Copyright (c) 2019 bloc97
+Copyright (c) 2019-2021 bloc97
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

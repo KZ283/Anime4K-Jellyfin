@@ -1,4 +1,4 @@
-import type { Preset } from '../options.ts';
+import type { LineEffectSettings, Preset } from '../options.ts';
 
 export interface Size {
   readonly width: number;
@@ -11,6 +11,8 @@ export interface RendererOptions {
   readonly canvas: HTMLCanvasElement;
   readonly output: Size;
   readonly preset: Preset;
+  /** A renderer without line effects ignores this. */
+  readonly lineEffects: LineEffectSettings;
   /** The renderer calls this function if the GPU stops the work between two frames. */
   readonly onLost: (error: Error) => void;
 }

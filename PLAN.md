@@ -1,6 +1,6 @@
 # Plan: Anime4K plugin for Jellyfin Web
 
-Status: All phases are complete. Version 0.4.1 is public. Date: 2026-12-27.
+Status: All phases are complete. Version 0.5.0 is public. Date: 2027-01-02.
 
 The test results are in [docs/phase-0.md](docs/phase-0.md).
 
@@ -20,7 +20,7 @@ The plugin upscales anime in the Jellyfin web player, on the GPU of the viewer. 
 - Upscale on the server. It uses the server GPU and changes the stream, so it is a different project.
 - Native TV and mobile players. They do not run web scripts.
 - HDR and Dolby Vision video. The plugin stays off for these.
-- Darken Lines and Thin Lines. These are candidates for version 2.
+- Darken lines and thin lines. Phase 7 adds them.
 
 ## 2. Similar projects
 
@@ -77,7 +77,7 @@ Alternative: use the File Transformation or JavaScript Injector plugin. This is 
 | Player monitor | Finds the Jellyfin `<video>` element. Detects a new video, a new size and the end of playback |
 | Capability check | Tests WebGPU and WebGL one time, with a 5 second limit |
 | Controller | Owns the state, the fallback and the canvas |
-| WebGPU renderer | Uses the presets of `anime4k-webgpu` (MIT), one shared device and our own render loop |
+| WebGPU renderer | Uses the presets of `anime4k-webgpu` (MIT), our own line effects, one shared device and our own render loop |
 | WebGL renderer | Uses `anime4k.js` (MIT) in display mode |
 | Subtitle copy | Shows native cues above the canvas, with the style settings of the user |
 | Performance monitor | Measures rendered frames against the video frame rate |
@@ -125,6 +125,7 @@ WebGPU (large networks) → WebGL (small networks) → normal video.
 
 - **Upscale:** on or off. The default is off.
 - **Renderer:** Auto, WebGPU or WebGL. Options that are not available are disabled, with the reason.
+- **Line effects:** darken lines and thin lines, each on or off.
 - **Preset:** A, B, C, A+A, B+B or C+A, with a short description. The list stays open, so that the user can compare the results.
 - **Maximum height:** the screen height, 2160p, 1440p or 1080p.
 - **Status:** the active renderer, the frame rate, and the reason for a fallback.
@@ -162,6 +163,19 @@ The package, the license texts, the install guide and the automatic build are re
 The installation from the public address is tested on a clean server and as an update of a manual installation.
 
 **Not tested:** Firefox, Safari, a TV remote control and a slow GPU.
+
+### Phase 7: Line effects (complete)
+Two switches for the lines of the picture: **Darken lines** and **Thin lines**. Both are off by default.
+
+- **Source:** `Anime4K_Darken_HQ` and `Anime4K_Thin_HQ` of Anime4K (MIT), with the official strengths. `anime4k-webgpu` does not contain them.
+- **Position:** after the upscale and before the copy to the canvas. Darken lines runs first.
+- **Passes:** 4 for each effect. The official versions use 5 and 8, but some of their passes only prepare one value for the next pass.
+- **Memory:** the intermediate textures have one channel, and the two effects share them. If both switches are off, the renderer creates nothing.
+- **Renderer:** WebGPU only. Without WebGPU, the menu disables the switches and shows the reason. If the plugin changed to WebGL because the GPU is too slow, the switches stay enabled, so that the user can switch the effects off.
+
+**Pass:** the GPU result is equal to a calculation of the official passes on the processor. In the player, each combination shows a different picture, and WebGL continues to operate.
+
+**Not included:** line effects for WebGL, and a control for the strength.
 
 ## 9. Test table
 

@@ -34,6 +34,22 @@
             </select>
           </div>
 
+          <div class="checkboxContainer checkboxContainer-withDescription">
+            <label class="emby-checkbox-label">
+              <input id="Anime4kDarkenLines" type="checkbox" is="emby-checkbox">
+              <span>Darken lines</span>
+            </label>
+            <div class="fieldDescription checkboxFieldDescription">Gives the lines a darker edge. Only the WebGPU renderer shows this effect.</div>
+          </div>
+
+          <div class="checkboxContainer checkboxContainer-withDescription">
+            <label class="emby-checkbox-label">
+              <input id="Anime4kThinLines" type="checkbox" is="emby-checkbox">
+              <span>Thin lines</span>
+            </label>
+            <div class="fieldDescription checkboxFieldDescription">Makes thick lines a little thinner. Only the WebGPU renderer shows this effect.</div>
+          </div>
+
           <div class="selectContainer">
             <label class="selectLabel" for="Anime4kRenderer">Renderer</label>
             <select id="Anime4kRenderer" is="emby-select" class="emby-select-withcolor emby-select">
@@ -69,6 +85,8 @@
         const form = page.querySelector('#Anime4kForm');
         const enabled = page.querySelector('#Anime4kEnabled');
         const preset = page.querySelector('#Anime4kPreset');
+        const darkenLines = page.querySelector('#Anime4kDarkenLines');
+        const thinLines = page.querySelector('#Anime4kThinLines');
         const renderer = page.querySelector('#Anime4kRenderer');
         const maxHeight = page.querySelector('#Anime4kMaxHeight');
 
@@ -77,6 +95,8 @@
           const configuration = await ApiClient.getPluginConfiguration(pluginId);
           enabled.checked = configuration.Enabled;
           preset.value = configuration.Preset;
+          darkenLines.checked = configuration.DarkenLines;
+          thinLines.checked = configuration.ThinLines;
           renderer.value = configuration.Renderer;
           maxHeight.value = configuration.MaxHeight;
           Dashboard.hideLoadingMsg();
@@ -88,6 +108,8 @@
           const result = await ApiClient.updatePluginConfiguration(pluginId, {
             Enabled: enabled.checked,
             Preset: preset.value,
+            DarkenLines: darkenLines.checked,
+            ThinLines: thinLines.checked,
             Renderer: renderer.value,
             MaxHeight: Number(maxHeight.value),
           });

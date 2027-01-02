@@ -7,6 +7,7 @@ import type { Browser, Page } from 'playwright-core';
 import { type Item, JellyfinServer } from './jellyfin-server.ts';
 import {
   assertSimilar,
+  brightness,
   ENABLED,
   launchBrowser,
   menuRow,
@@ -75,6 +76,53 @@ describe('Settings', { timeout: 120_000 }, () => {
       });
     }
 
+    test('shows the line effects with WebGPU', async () => {
+      const page = await play();
+      await waitForStatus(page, 'On (WebGPU)');
+      await pauseAt(page, 30);
+      const plain = await videoPicture(page);
+
+      await openMenu(page);
+      assert.match(await menuRow(page, 'Line effects').innerText(), /Off$/);
+      await menuRow(page, 'Line effects').click();
+      const toggle = async (name: string, value: string): Promise<string> => {
+        await menuRow(page, name).click();
+        assert.match(await menuRow(page, name).innerText(), new RegExp(`${value}$`));
+        await waitForStatus(page, 'On (WebGPU)');
+        await page.waitForTimeout(300); // The browser shows the new canvas with its next picture.
+        return videoPicture(page);
+      };
+      await screenshot(page, 'menu-line-effects');
+      const darkened = await toggle('Darken lines', 'On');
+      const both = await toggle('Thin lines', 'On');
+      const thinned = await toggle('Darken lines', 'Off');
+
+      for (const picture of [darkened, both, thinned]) await assertSimilar(page, plain, picture);
+      assert.equal(new Set([plain, darkened, both, thinned]).size, 4, 'Two settings show the same picture');
+      assert.ok(await brightness(page, darkened) < await brightness(page, plain), 'The picture is not darker');
+      assert.equal(await toggle('Thin lines', 'Off'), plain, 'The effects are still visible after the user switched them off');
+      await page.context().close();
+    });
+
+    test('continues with WebGL when the line effects are on', async () => {
+      const page = await play({
+        storage: {
+          ...ENABLED,
+          'anime4k-jellyfin.renderer': 'WebGL',
+          'anime4k-jellyfin.darkenLines': 'true',
+          'anime4k-jellyfin.thinLines': 'true',
+        },
+      });
+      await waitForStatus(page, 'On (WebGL)');
+      await openMenu(page);
+      assert.match(await menuRow(page, 'Line effects').innerText(), /Darken, thin$/);
+      await menuRow(page, 'Line effects').click();
+      assert.match(await menuRow(page, 'Darken lines').innerText(), /Only the WebGPU renderer shows this effect/);
+      assert.ok(await menuRow(page, 'Darken lines').isEnabled());
+      await waitForPlayback(page);
+      await page.context().close();
+    });
+
     test('operates with the keyboard and does not disturb the playback', async () => {
       const page = await play();
       await waitForStatus(page, 'On (WebGPU)');
@@ -97,6 +145,16 @@ describe('Settings', { timeout: 120_000 }, () => {
       await page.keyboard.press('Escape');
       assert.equal(await focusedText(), 'Preset');
       assert.match(await menuRow(page, 'Preset').innerText(), /B$/);
+
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      assert.equal(await focusedText(), 'Darken lines');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      assert.equal(await focusedText(), 'Thin lines');
+      assert.match(await menuRow(page, 'Thin lines').innerText(), /On$/);
+      await page.keyboard.press('Escape');
+      assert.equal(await focusedText(), 'Line effects');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('.anime4kSheet').count(), 0);
       await waitForPlayback(page);
@@ -138,6 +196,10 @@ describe('Settings', { timeout: 120_000 }, () => {
       assert.ok(await menuRow(page, 'WebGPU').isDisabled());
       await screenshot(page, 'menu-renderer-http');
       await page.keyboard.press('Escape');
+      await menuRow(page, 'Line effects').click();
+      assert.ok(await menuRow(page, 'Darken lines').isDisabled());
+      await screenshot(page, 'menu-line-effects-http');
+      await page.keyboard.press('Escape'); // This also tests that the menu has the focus when all rows are disabled.
 
       await menuRow(page, 'Enable WebGPU').click();
       await page.locator('.anime4kCopyField', { hasText: HTTP_ORIGIN }).getByRole('button').click();
@@ -168,6 +230,7 @@ describe('Settings', { timeout: 120_000 }, () => {
     await dashboard.waitForFunction(() => document.querySelector<HTMLSelectElement>('#Anime4kPreset')?.value === 'A');
     await dashboard.locator('#Anime4kEnabled').evaluate((checkbox: HTMLInputElement) => checkbox.click());
     await preset.selectOption('B');
+    await dashboard.locator('#Anime4kDarkenLines').evaluate((checkbox: HTMLInputElement) => checkbox.click());
     await dashboard.locator('#Anime4kRenderer').selectOption('WebGL');
     await dashboard.locator('#Anime4kMaxHeight').selectOption('1440');
     await screenshot(dashboard, 'dashboard');
@@ -180,6 +243,7 @@ describe('Settings', { timeout: 120_000 }, () => {
     await waitForStatus(page, 'On (WebGL)');
     await openMenu(page);
     assert.match(await menuRow(page, 'Preset').innerText(), /B$/);
+    assert.match(await menuRow(page, 'Line effects').innerText(), /Darken$/);
     assert.match(await menuRow(page, 'Maximum height').innerText(), /1440p$/);
     await menuRow(page, 'Upscale').click();
     await waitForStatus(page, 'Off');

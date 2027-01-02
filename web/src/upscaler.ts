@@ -120,7 +120,14 @@ export class Upscaler {
 
     try {
       const canvas = this.#addCanvas(signal);
-      const creation = load().then(({ createRenderer }) => createRenderer({ video, canvas, output, preset, onLost: useNextRenderer }));
+      const creation = load().then(({ createRenderer }) => createRenderer({
+        video,
+        canvas,
+        output,
+        preset,
+        lineEffects: settings,
+        onLost: useNextRenderer,
+      }));
       // This also releases a renderer that is ready only after the time limit.
       creation.then((renderer) => onAbort(signal, () => renderer.destroy()), () => undefined);
       const renderer = await withTimeLimit(creation, START_LIMIT_MS, `${name} did not start in time`);

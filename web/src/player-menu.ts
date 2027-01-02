@@ -1,5 +1,5 @@
 import { ActionSheet, type SheetPage, type SheetRow } from './jellyfin/action-sheet.ts';
-import { labelOf, MAX_HEIGHTS, type Option, PRESETS, RENDERER_CHOICES } from './options.ts';
+import { labelOf, type LineEffectSettings, MAX_HEIGHTS, type Option, PRESETS, RENDERER_CHOICES } from './options.ts';
 import type { Settings } from './settings.ts';
 import type { UpscalerState } from './upscaler.ts';
 import { createWebGpuHelp } from './webgpu-help.ts';
@@ -13,13 +13,14 @@ export interface PlayerMenuOptions {
 }
 
 /** The numbers of the rows in the main page. The focus returns to a row after its list closes. */
-const ROW = { enabled: 0, preset: 1, renderer: 2, maxHeight: 3, webGpuHelp: 4 };
+const ROW = { enabled: 0, preset: 1, lineEffects: 2, renderer: 3, maxHeight: 4, webGpuHelp: 5 };
 
 /** The menu that opens with the button in the player. */
 export class PlayerMenu {
   readonly #options: PlayerMenuOptions;
   readonly #sheet: ActionSheet;
   readonly #status = document.createElement('div');
+  #activeRenderer: string | undefined;
 
   constructor(options: PlayerMenuOptions) {
     this.#options = options;
@@ -33,6 +34,7 @@ export class PlayerMenu {
   }
 
   showStatus(state: UpscalerState, framesPerSecond: number | undefined): void {
+    this.#activeRenderer = state.status === 'active' ? state.renderer : undefined;
     const [text, detail] = describeStatus(state, framesPerSecond);
     const detailElement = document.createElement('div');
     detailElement.className = 'secondary';
@@ -41,12 +43,14 @@ export class PlayerMenu {
   }
 
   #showMain(focus: number): void {
-    const { enabled, preset, renderer, maxHeight } = this.#options.getSettings();
+    const settings = this.#options.getSettings();
+    const { enabled, preset, renderer, maxHeight } = settings;
     const helpUrl = insecureOriginSettingUrl();
     this.#sheet.show({
       content: [
-        { text: 'Upscale', value: enabled ? 'On' : 'Off', onSelect: () => this.#change({ enabled: !enabled }, ROW.enabled) },
+        { text: 'Upscale', value: onOrOff(enabled), onSelect: () => this.#change({ enabled: !enabled }, ROW.enabled) },
         { text: 'Preset', value: labelOf(PRESETS, preset), onSelect: () => this.#showPresets() },
+        { text: 'Line effects', value: describeLineEffects(settings), onSelect: () => this.#showLineEffects() },
         { text: 'Renderer', value: labelOf(RENDERER_CHOICES, renderer), onSelect: () => this.#showRenderers() },
         { text: 'Maximum height', value: labelOf(MAX_HEIGHTS, maxHeight), onSelect: () => this.#showMaxHeights() },
         this.#status,
@@ -62,6 +66,34 @@ export class PlayerMenu {
 
   #showPresets(): void {
     this.#showChoices('Preset', 'preset', PRESETS);
+  }
+
+  /** The page stays open after a change, so that the user can compare the results. */
+  #showLineEffects(focus = 0): void {
+    const { darkenLines, thinLines, renderer } = this.#options.getSettings();
+    const problem = webGpuProblem();
+    // With WebGL, the user must be able to switch the effects off: they can be the reason why WebGPU was too slow.
+    const hint = problem ?? ([renderer, this.#activeRenderer].includes('WebGL') ? 'Only the WebGPU renderer shows this effect' : undefined);
+    const change = (changes: Partial<Settings>, row: number): void => {
+      this.#options.onChange(changes);
+      this.#showLineEffects(row);
+    };
+    this.#sheet.show(this.#subPage('Line effects', [
+      {
+        text: 'Darken lines',
+        value: onOrOff(darkenLines),
+        description: hint ?? 'Gives the lines a darker edge',
+        disabled: problem !== undefined,
+        onSelect: () => change({ darkenLines: !darkenLines }, 0),
+      },
+      {
+        text: 'Thin lines',
+        value: onOrOff(thinLines),
+        description: hint ?? 'Makes thick lines a little thinner',
+        disabled: problem !== undefined,
+        onSelect: () => change({ thinLines: !thinLines }, 1),
+      },
+    ], ROW.lineEffects), problem ? undefined : focus); // A disabled row cannot have the focus.
   }
 
   #showRenderers(): void {
@@ -103,6 +135,16 @@ export class PlayerMenu {
   #subPage(title: string, content: SheetPage['content'], rowInMain: number): SheetPage {
     return { title, content, onBack: () => this.#showMain(rowInMain) };
   }
+}
+
+function onOrOff(isOn: boolean): string {
+  return isOn ? 'On' : 'Off';
+}
+
+function describeLineEffects({ darkenLines, thinLines }: LineEffectSettings): string {
+  if (darkenLines && thinLines) return 'Darken, thin';
+  if (darkenLines) return 'Darken';
+  return thinLines ? 'Thin' : 'Off';
 }
 
 /** Returns the status in one line, and the reason if the plugin does not use the best renderer. */

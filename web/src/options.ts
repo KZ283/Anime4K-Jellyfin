@@ -7,6 +7,12 @@ export interface Option<Value> {
 export type Preset = 'A' | 'B' | 'C' | 'AA' | 'BB' | 'CA';
 export type RendererChoice = 'Auto' | 'WebGPU' | 'WebGL';
 
+/** The effects that run after the upscale. Only the WebGPU renderer has them. */
+export interface LineEffectSettings {
+  readonly darkenLines: boolean;
+  readonly thinLines: boolean;
+}
+
 export const PRESETS: readonly Option<Preset>[] = [
   { value: 'A', label: 'A', description: 'For blurry video, such as most 1080p anime' },
   { value: 'B', label: 'B', description: 'For video with hard edges, such as most 720p anime' },

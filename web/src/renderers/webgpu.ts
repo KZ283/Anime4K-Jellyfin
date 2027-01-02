@@ -1,6 +1,8 @@
 import { ModeA, ModeAA, ModeB, ModeBB, ModeC, ModeCA } from 'anime4k-webgpu';
 import type { Preset } from '../options.ts';
 import { webGpuProblem } from '../webgpu-support.ts';
+import { createFullscreenModule, createFullscreenPass } from './fullscreen-pass.ts';
+import { createLineEffects } from './line-effects.ts';
 import type { CreateRenderer } from './renderer.ts';
 
 const PIPELINES: Record<Preset, typeof ModeA> = {
@@ -16,18 +18,7 @@ const COPY_SHADER = /* wgsl */ `
 @group(0) @binding(0) var picture: texture_2d<f32>;
 @group(0) @binding(1) var pictureSampler: sampler;
 
-struct Vertex {
-  @builtin(position) position: vec4f,
-  @location(0) uv: vec2f,
-}
-
-// One triangle that is larger than the canvas covers it completely.
-@vertex fn vertexMain(@builtin(vertex_index) index: u32) -> Vertex {
-  let uv = vec2f(f32((index << 1) & 2), f32(index & 2));
-  return Vertex(vec4f(uv * vec2f(2, -2) + vec2f(-1, 1), 0, 1), uv);
-}
-
-@fragment fn fragmentMain(vertex: Vertex) -> @location(0) vec4f {
+@fragment fn copyPicture(vertex: Vertex) -> @location(0) vec4f {
   return textureSample(picture, pictureSampler, vertex.uv);
 }`;
 
@@ -86,7 +77,7 @@ async function checkErrors<T>(device: GPUDevice, build: () => T): Promise<T> {
   return result;
 }
 
-export const createRenderer: CreateRenderer = async ({ video, canvas, output, preset, onLost }) => {
+export const createRenderer: CreateRenderer = async ({ video, canvas, output, preset, lineEffects, onLost }) => {
   const device = await getDevice();
   void device.lost.then(({ message }) => onLost(new Error(`WebGPU stopped: ${message}`)));
 
@@ -107,20 +98,14 @@ export const createRenderer: CreateRenderer = async ({ video, canvas, output, pr
     });
     const upscale = new PIPELINES[preset]({ device, inputTexture: frame, nativeDimensions: native, targetDimensions: output });
 
-    const module = device.createShaderModule({ code: COPY_SHADER });
-    const copy = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module },
-      fragment: { module, targets: [{ format }] },
+    const lines = createLineEffects(device, upscale.getOutputTexture(), lineEffects);
+    const drawToCanvas = createFullscreenPass(device, {
+      module: createFullscreenModule(device, COPY_SHADER),
+      entryPoint: 'copyPicture',
+      bindings: { 0: lines.output.createView(), 1: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+      format,
     });
-    const copyInput = device.createBindGroup({
-      layout: copy.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: upscale.getOutputTexture().createView() },
-        { binding: 1, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
-      ],
-    });
-    return { frame, upscale, copy, copyInput };
+    return { frame, upscale, lines, drawToCanvas };
   }));
 
   return {
@@ -128,13 +113,8 @@ export const createRenderer: CreateRenderer = async ({ video, canvas, output, pr
       device.queue.copyExternalImageToTexture({ source: video }, { texture: pipeline.frame }, native);
       const encoder = device.createCommandEncoder();
       pipeline.upscale.pass(encoder);
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
-      });
-      pass.setPipeline(pipeline.copy);
-      pass.setBindGroup(0, pipeline.copyInput);
-      pass.draw(3);
-      pass.end();
+      pipeline.lines.draw(encoder);
+      pipeline.drawToCanvas(encoder, context.getCurrentTexture().createView());
       device.queue.submit([encoder.finish()]);
       return device.queue.onSubmittedWorkDone();
     },

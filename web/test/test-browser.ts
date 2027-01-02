@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { chromium, type Browser, type Page } from 'playwright-core';
 
 // The tests answer all requests to this address, so no server is necessary.
-const ORIGIN = 'http://jellyfin.test';
+const DEFAULT_ORIGIN = 'http://jellyfin.test';
 
 export function launchBrowser(): Promise<Browser> {
   const executablePath = process.env.BROWSER_PATH;
@@ -23,7 +23,7 @@ export async function bundle(path: string): Promise<string> {
 }
 
 /** Opens an empty page that can load the given scripts by name. */
-export async function openPage(browser: Browser, scripts: Record<string, string>): Promise<Page> {
+export async function openPage(browser: Browser, scripts: Record<string, string>, origin = DEFAULT_ORIGIN): Promise<Page> {
   const page = await browser.newPage();
   await page.route('**/*', (route) => {
     const body = scripts[new URL(route.request().url()).pathname.slice(1)];
@@ -31,10 +31,10 @@ export async function openPage(browser: Browser, scripts: Record<string, string>
       ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
       : route.fulfill({ contentType: 'text/javascript', body });
   });
-  await page.goto(ORIGIN);
+  await page.goto(origin);
   return page;
 }
 
 export async function loadScript(page: Page, url: string): Promise<void> {
-  await page.addScriptTag({ url: `${ORIGIN}/${url}`, type: 'module' });
+  await page.addScriptTag({ url: `${DEFAULT_ORIGIN}/${url}`, type: 'module' });
 }

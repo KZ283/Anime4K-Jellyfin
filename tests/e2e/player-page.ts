@@ -104,9 +104,9 @@ export async function pauseAt(page: Page, time: number): Promise<void> {
   await page.waitForTimeout(300);
 }
 
-/** Takes a screenshot of the picture without the controls and the subtitles. */
+/** Takes a screenshot of the picture without the controls, the menu and the subtitles. */
 export async function videoPicture(page: Page): Promise<string> {
-  const hidden = '#videoOsdPage, .skinHeader, .anime4kCues { visibility: hidden !important } video::cue { color: transparent !important; text-shadow: none !important }';
+  const hidden = '#videoOsdPage, .skinHeader, .anime4kSheetLayer, .anime4kCues { visibility: hidden !important } video::cue { color: transparent !important; text-shadow: none !important }';
   const picture = await page.screenshot({ style: hidden, clip: { x: 0, y: 0, width: 1280, height: 500 } });
   return picture.toString('base64');
 }
@@ -115,6 +115,19 @@ export async function videoPicture(page: Page): Promise<string> {
 export async function assertSimilar(page: Page, normal: string, upscaled: string): Promise<void> {
   const difference = await pictureDifference(page, normal, upscaled);
   assert.ok(difference > 0 && difference < 6, `The pictures have a difference of ${difference}`);
+}
+
+/** Returns the mean brightness of a picture, from 0 (black) to 255 (white). */
+export async function brightness(page: Page, picture: string): Promise<number> {
+  return page.evaluate(async (content) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${content}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    let sum = 0;
+    for (let index = 0; index < data.length; index += 4) sum += data[index]! + data[index + 1]! + data[index + 2]!;
+    return sum / (data.length / 4 * 3);
+  }, picture);
 }
 
 /** Returns the mean difference between two pictures, from 0 (equal) to 255. */

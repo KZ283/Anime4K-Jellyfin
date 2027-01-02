@@ -4,7 +4,7 @@ import type { Browser, Page } from 'playwright-core';
 import { bundle, launchBrowser, loadScript, openPage } from './test-browser.ts';
 
 /** The answer of the server to the request for its settings. */
-const DEFAULTS = JSON.stringify({ Enabled: false, Preset: 'A', Renderer: 'Auto', MaxHeight: 0 });
+const DEFAULTS = JSON.stringify({ Enabled: false, Preset: 'A', DarkenLines: false, ThinLines: false, Renderer: 'Auto', MaxHeight: 0 });
 
 let browser: Browser;
 let script: string;

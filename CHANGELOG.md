@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.0
+
+- New: the switches "Darken lines" and "Thin lines" in the player menu and in the dashboard. Only the WebGPU renderer shows these effects.
+
 ## 0.4.1
 
 - Corrected: after a short GPU load, or after a lost GPU connection, the player could show normal video until the user switched the upscale off and on. The plugin now tries again by itself, and it does not save a slow renderer permanently.
